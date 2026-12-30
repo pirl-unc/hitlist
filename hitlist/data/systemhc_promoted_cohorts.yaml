@@ -1,0 +1,629 @@
+# Curated non-IEDB SysteMHC Atlas 180409_master_final cohorts promoted into Hitlist releases (#1827).
+#
+# Policy:
+# - NEVER trust SysteMHC Atlas's computationally inferred ``top_allele`` or NetMHC ``annotation_score``.
+# - Only promote samples with primary-paper / DSMZ / Cellosaurus verified full HLA haplotypes,
+#   explicitly curated per-sample preparation, MHC pulldown antibody, alkylation, MS instrument,
+#   fragmentation, and Comet/iProphet search metadata.
+# - Exclude synthetic peptide libraries (SYSMHC00020-00022 and the 69-sample 15-mer synthetic Mtb
+#   library ``SYSMHC00001_carone_161024_aebersold_switzerland_Mtb_*``) and redundant Comet/iProphet
+#   re-searches of cohorts already ingested from primary IEDB/supplementary tables.
+# - Preserve per-hit ``spectral_counts`` (-> ``n_psms``) and iProphet ``prob`` (-> ``pep = 1 - prob``)
+#   at ``prob >= 0.99``, enforcing length >= 12 for MHC Class II and >= 8 for MHC Class I.
+
+schema_version: 1
+revision: systemhc_promoted_cohorts_v1
+min_iprophet_prob: 0.99
+excluded_synthetic_sample_prefixes:
+  - SYSMHC00001_carone_161024_aebersold_switzerland_Mtb_
+
+samples:
+  # ── SYSMHC00015: Mommen et al. 2016 (PMID 26764012, PMC4824864, PXD002951) ──
+  # Matured human MUTZ-3 dendritic cell model, L243 HLA-DR IP, 10% acetic acid elution,
+  # 10-kDa MWCO ultrafiltration, SCX prefractionation, unalkylated HLA-DR peptides,
+  # Thermo EASY-nLC 1000 + LTQ Orbitrap Elite (ETD, HCD, EThcD), Comet/iProphet reanalysis.
+  SYSMHC00015_Mommeng_161005_Heck_Netherlands_ETD_SCX_combined:
+    systemhc_id: SYSMHC00015
+    study_id: pmid:26764012
+    pmid: 26764012
+    reference_year: 2016
+    proteomics_accession: PXD002951
+    species: Homo sapiens
+    mhc_class: "II"
+    verified_alleles:
+      - HLA-DRB1*10:01
+      - HLA-DRB1*11:01
+      - HLA-DRB3*01:01
+    genotype_evidence: DSMZCellDive=ACC-295 (MUTZ-3 CVCL_1433) + Mommen 2016 PMC4824864 (HLA-DRB1*10, DRB1*11, DRB3*01)
+    cell_line_name: MUTZ-3
+    source_tissue: bone_marrow
+    disease: acute myeloid leukemia
+    disease_category: cancer
+    specimen_context:
+      - cell_line
+      - activated_apc
+    perturbation_mode: cytokine
+    perturbation_target: DC_maturation
+    cytokines: GM-CSF;IL-4;TNF-alpha
+    mhc_capture_locus: HLA-DR
+    capture_clone: L243
+    ms_prep_protocol: acid_elution_ip
+    ms_alkylation_state: unalkylated
+    ms_reduction_reagent: none
+    ms_alkylation_timing: none
+    ms_acquisition_scheme: dda
+    ms_analyzer_family: orbitrap
+    ms_fragmentation_mode: etd
+    ms_search_mode: database_search
+    ms_rescoring_method: iprophet
+    fdr_tier: strict_le_1pct
+    fdr_level: psm
+
+  SYSMHC00015_Mommeng_161005_Heck_Netherlands_HCD_SCX_combined:
+    systemhc_id: SYSMHC00015
+    study_id: pmid:26764012
+    pmid: 26764012
+    reference_year: 2016
+    proteomics_accession: PXD002951
+    species: Homo sapiens
+    mhc_class: "II"
+    verified_alleles:
+      - HLA-DRB1*10:01
+      - HLA-DRB1*11:01
+      - HLA-DRB3*01:01
+    genotype_evidence: DSMZCellDive=ACC-295 (MUTZ-3 CVCL_1433) + Mommen 2016 PMC4824864 (HLA-DRB1*10, DRB1*11, DRB3*01)
+    cell_line_name: MUTZ-3
+    source_tissue: bone_marrow
+    disease: acute myeloid leukemia
+    disease_category: cancer
+    specimen_context:
+      - cell_line
+      - activated_apc
+    perturbation_mode: cytokine
+    perturbation_target: DC_maturation
+    cytokines: GM-CSF;IL-4;TNF-alpha
+    mhc_capture_locus: HLA-DR
+    capture_clone: L243
+    ms_prep_protocol: acid_elution_ip
+    ms_alkylation_state: unalkylated
+    ms_reduction_reagent: none
+    ms_alkylation_timing: none
+    ms_acquisition_scheme: dda
+    ms_analyzer_family: orbitrap
+    ms_fragmentation_mode: hcd
+    ms_search_mode: database_search
+    ms_rescoring_method: iprophet
+    fdr_tier: strict_le_1pct
+    fdr_level: psm
+
+  SYSMHC00015_Mommeng_161005_Heck_Netherlands_SCX_combined:
+    systemhc_id: SYSMHC00015
+    study_id: pmid:26764012
+    pmid: 26764012
+    reference_year: 2016
+    proteomics_accession: PXD002951
+    species: Homo sapiens
+    mhc_class: "II"
+    verified_alleles:
+      - HLA-DRB1*10:01
+      - HLA-DRB1*11:01
+      - HLA-DRB3*01:01
+    genotype_evidence: DSMZCellDive=ACC-295 (MUTZ-3 CVCL_1433) + Mommen 2016 PMC4824864 (HLA-DRB1*10, DRB1*11, DRB3*01)
+    cell_line_name: MUTZ-3
+    source_tissue: bone_marrow
+    disease: acute myeloid leukemia
+    disease_category: cancer
+    specimen_context:
+      - cell_line
+      - activated_apc
+    perturbation_mode: cytokine
+    perturbation_target: DC_maturation
+    cytokines: GM-CSF;IL-4;TNF-alpha
+    mhc_capture_locus: HLA-DR
+    capture_clone: L243
+    ms_prep_protocol: acid_elution_ip
+    ms_alkylation_state: unalkylated
+    ms_reduction_reagent: none
+    ms_alkylation_timing: none
+    ms_acquisition_scheme: dda
+    ms_analyzer_family: orbitrap
+    ms_fragmentation_mode: ethcd
+    ms_search_mode: database_search
+    ms_rescoring_method: iprophet
+    fdr_tier: strict_le_1pct
+    fdr_level: psm
+
+  # ── SYSMHC00002: Caron / Bassani-Sternberg THP-1 +/- BCG (PMID 26154972) ──
+  SYSMHC00002_bassanim_160330_Mann_Germany_THP1_001:
+    systemhc_id: SYSMHC00002
+    study_id: pmid:26154972
+    pmid: 26154972
+    reference_year: 2015
+    species: Homo sapiens
+    mhc_class: "I"
+    verified_alleles:
+      - HLA-A*02:01
+      - HLA-A*24:02
+      - HLA-B*15:11
+      - HLA-B*35:01
+      - HLA-C*03:03
+    genotype_evidence: DSMZ/IPD-IMGT THP-1 (CVCL_0006)
+    cell_line_name: THP-1
+    source_tissue: blood
+    disease: acute monocytic leukemia
+    disease_category: cancer
+    specimen_context:
+      - cell_line
+    perturbation_mode: none
+    mhc_capture_locus: HLA-I
+    capture_clone: W6/32
+    ms_prep_protocol: acid_elution_ip
+    ms_alkylation_state: unalkylated
+    ms_reduction_reagent: none
+    ms_alkylation_timing: none
+    ms_acquisition_scheme: dda
+    ms_analyzer_family: orbitrap
+    ms_fragmentation_mode: hcd
+    ms_search_mode: database_search
+    ms_rescoring_method: iprophet
+    fdr_tier: strict_le_1pct
+    fdr_level: psm
+
+  SYSMHC00002_bassanim_160330_Mann_Germany_THP1_002:
+    systemhc_id: SYSMHC00002
+    study_id: pmid:26154972
+    pmid: 26154972
+    reference_year: 2015
+    species: Homo sapiens
+    mhc_class: "I"
+    verified_alleles:
+      - HLA-A*02:01
+      - HLA-A*24:02
+      - HLA-B*15:11
+      - HLA-B*35:01
+      - HLA-C*03:03
+    genotype_evidence: DSMZ/IPD-IMGT THP-1 (CVCL_0006)
+    cell_line_name: THP-1
+    source_tissue: blood
+    disease: acute monocytic leukemia
+    disease_category: cancer
+    specimen_context:
+      - cell_line
+    perturbation_mode: none
+    mhc_capture_locus: HLA-I
+    capture_clone: W6/32
+    ms_prep_protocol: acid_elution_ip
+    ms_alkylation_state: unalkylated
+    ms_reduction_reagent: none
+    ms_alkylation_timing: none
+    ms_acquisition_scheme: dda
+    ms_analyzer_family: orbitrap
+    ms_fragmentation_mode: hcd
+    ms_search_mode: database_search
+    ms_rescoring_method: iprophet
+    fdr_tier: strict_le_1pct
+    fdr_level: psm
+
+  SYSMHC00002_bassanim_160330_Mann_Germany_THP1_BCG_001:
+    systemhc_id: SYSMHC00002
+    study_id: pmid:26154972
+    pmid: 26154972
+    reference_year: 2015
+    species: Homo sapiens
+    mhc_class: "I"
+    verified_alleles:
+      - HLA-A*02:01
+      - HLA-A*24:02
+      - HLA-B*15:11
+      - HLA-B*35:01
+      - HLA-C*03:03
+    genotype_evidence: DSMZ/IPD-IMGT THP-1 (CVCL_0006)
+    cell_line_name: THP-1
+    source_tissue: blood
+    disease: acute monocytic leukemia
+    disease_category: cancer
+    specimen_context:
+      - cell_line
+    perturbation_mode: infection_or_antigen_pulse
+    perturbation_target: Mycobacterium bovis BCG
+    mhc_capture_locus: HLA-I
+    capture_clone: W6/32
+    ms_prep_protocol: acid_elution_ip
+    ms_alkylation_state: unalkylated
+    ms_reduction_reagent: none
+    ms_alkylation_timing: none
+    ms_acquisition_scheme: dda
+    ms_analyzer_family: orbitrap
+    ms_fragmentation_mode: hcd
+    ms_search_mode: database_search
+    ms_rescoring_method: iprophet
+    fdr_tier: strict_le_1pct
+    fdr_level: psm
+
+  SYSMHC00002_bassanim_160330_Mann_Germany_THP1_BCG_002:
+    systemhc_id: SYSMHC00002
+    study_id: pmid:26154972
+    pmid: 26154972
+    reference_year: 2015
+    species: Homo sapiens
+    mhc_class: "I"
+    verified_alleles:
+      - HLA-A*02:01
+      - HLA-A*24:02
+      - HLA-B*15:11
+      - HLA-B*35:01
+      - HLA-C*03:03
+    genotype_evidence: DSMZ/IPD-IMGT THP-1 (CVCL_0006)
+    cell_line_name: THP-1
+    source_tissue: blood
+    disease: acute monocytic leukemia
+    disease_category: cancer
+    specimen_context:
+      - cell_line
+    perturbation_mode: infection_or_antigen_pulse
+    perturbation_target: Mycobacterium bovis BCG
+    mhc_capture_locus: HLA-I
+    capture_clone: W6/32
+    ms_prep_protocol: acid_elution_ip
+    ms_alkylation_state: unalkylated
+    ms_reduction_reagent: none
+    ms_alkylation_timing: none
+    ms_acquisition_scheme: dda
+    ms_analyzer_family: orbitrap
+    ms_fragmentation_mode: hcd
+    ms_search_mode: database_search
+    ms_rescoring_method: iprophet
+    fdr_tier: strict_le_1pct
+    fdr_level: psm
+
+  SYSMHC00002_carone_160330_Aebersold_Switzerland_THP1_001:
+    systemhc_id: SYSMHC00002
+    study_id: pmid:26154972
+    pmid: 26154972
+    reference_year: 2015
+    species: Homo sapiens
+    mhc_class: "I"
+    verified_alleles:
+      - HLA-A*02:01
+      - HLA-A*24:02
+      - HLA-B*15:11
+      - HLA-B*35:01
+      - HLA-C*03:03
+    genotype_evidence: DSMZ/IPD-IMGT THP-1 (CVCL_0006)
+    cell_line_name: THP-1
+    source_tissue: blood
+    disease: acute monocytic leukemia
+    disease_category: cancer
+    specimen_context:
+      - cell_line
+    perturbation_mode: none
+    mhc_capture_locus: HLA-I
+    capture_clone: W6/32
+    ms_prep_protocol: acid_elution_ip
+    ms_alkylation_state: unalkylated
+    ms_reduction_reagent: none
+    ms_alkylation_timing: none
+    ms_acquisition_scheme: dda
+    ms_analyzer_family: tof
+    ms_fragmentation_mode: cid
+    ms_search_mode: database_search
+    ms_rescoring_method: iprophet
+    fdr_tier: strict_le_1pct
+    fdr_level: psm
+
+  SYSMHC00002_carone_160330_Aebersold_Switzerland_THP1_BCG_001:
+    systemhc_id: SYSMHC00002
+    study_id: pmid:26154972
+    pmid: 26154972
+    reference_year: 2015
+    species: Homo sapiens
+    mhc_class: "I"
+    verified_alleles:
+      - HLA-A*02:01
+      - HLA-A*24:02
+      - HLA-B*15:11
+      - HLA-B*35:01
+      - HLA-C*03:03
+    genotype_evidence: DSMZ/IPD-IMGT THP-1 (CVCL_0006)
+    cell_line_name: THP-1
+    source_tissue: blood
+    disease: acute monocytic leukemia
+    disease_category: cancer
+    specimen_context:
+      - cell_line
+    perturbation_mode: infection_or_antigen_pulse
+    perturbation_target: Mycobacterium bovis BCG
+    mhc_capture_locus: HLA-I
+    capture_clone: W6/32
+    ms_prep_protocol: acid_elution_ip
+    ms_alkylation_state: unalkylated
+    ms_reduction_reagent: none
+    ms_alkylation_timing: none
+    ms_acquisition_scheme: dda
+    ms_analyzer_family: tof
+    ms_fragmentation_mode: cid
+    ms_search_mode: database_search
+    ms_rescoring_method: iprophet
+    fdr_tier: strict_le_1pct
+    fdr_level: psm
+
+  # ── SYSMHC00004: Bassani-Sternberg iRT-standardized JY & Fibroblast (PMID 25576301) ──
+  SYSMHC00004_bassanim_160817_Mann_Germany_JY:
+    systemhc_id: SYSMHC00004
+    study_id: pmid:25576301
+    pmid: 25576301
+    reference_year: 2015
+    species: Homo sapiens
+    mhc_class: "I"
+    verified_alleles:
+      - HLA-A*02:01
+      - HLA-B*07:02
+      - HLA-C*07:02
+    genotype_evidence: Homozygous EBV-LCL JY (CVCL_0108, PMC4349985 Table 1)
+    cell_line_name: JY
+    source_tissue: blood
+    disease: ""
+    disease_category: healthy
+    specimen_context:
+      - cell_line
+      - ebv_lcl
+    perturbation_mode: none
+    mhc_capture_locus: HLA-I
+    capture_clone: W6/32
+    ms_prep_protocol: acid_elution_ip
+    ms_alkylation_state: unalkylated
+    ms_reduction_reagent: none
+    ms_alkylation_timing: none
+    ms_acquisition_scheme: dda
+    ms_analyzer_family: orbitrap
+    ms_fragmentation_mode: hcd
+    ms_search_mode: database_search
+    ms_rescoring_method: iprophet
+    fdr_tier: strict_le_1pct
+    fdr_level: psm
+
+  SYSMHC00004_bassanim_160817_Mann_Germany_Fib:
+    systemhc_id: SYSMHC00004
+    study_id: pmid:25576301
+    pmid: 25576301
+    reference_year: 2015
+    species: Homo sapiens
+    mhc_class: "I"
+    verified_alleles:
+      - HLA-A*03:01
+      - HLA-A*23:01
+      - HLA-B*08:01
+      - HLA-B*15:18
+      - HLA-C*07:02
+      - HLA-C*07:04
+    genotype_evidence: Bassani-Sternberg 2015 PMC4349985 Table 1 primary fibroblast (corrects SysteMHC top_allele typo B15:186)
+    cell_line_name: ""
+    source_tissue: skin
+    disease: ""
+    disease_category: healthy
+    specimen_context:
+      - healthy_tissue
+      - ex_vivo
+    perturbation_mode: none
+    mhc_capture_locus: HLA-I
+    capture_clone: W6/32
+    ms_prep_protocol: acid_elution_ip
+    ms_alkylation_state: unalkylated
+    ms_reduction_reagent: none
+    ms_alkylation_timing: none
+    ms_acquisition_scheme: dda
+    ms_analyzer_family: orbitrap
+    ms_fragmentation_mode: hcd
+    ms_search_mode: database_search
+    ms_rescoring_method: iprophet
+    fdr_tier: strict_le_1pct
+    fdr_level: psm
+
+  # ── SYSMHC00001: SysteMHC Atlas consortium verified cell-line pilot runs (PMID 28985418) ──
+  SYSMHC00001_Kowalewskid_160207_Rammensee_Germany_JY:
+    systemhc_id: SYSMHC00001
+    study_id: systemhc:SYSMHC00001:pilot
+    pmid: 28985418
+    reference_year: 2018
+    species: Homo sapiens
+    mhc_class: "I"
+    verified_alleles:
+      - HLA-A*02:01
+      - HLA-B*07:02
+      - HLA-C*07:02
+    genotype_evidence: Homozygous EBV-LCL JY (CVCL_0108)
+    cell_line_name: JY
+    source_tissue: blood
+    disease: ""
+    disease_category: healthy
+    specimen_context:
+      - cell_line
+      - ebv_lcl
+    perturbation_mode: none
+    mhc_capture_locus: HLA-I
+    capture_clone: W6/32
+    ms_prep_protocol: acid_elution_ip
+    ms_alkylation_state: unalkylated
+    ms_reduction_reagent: none
+    ms_alkylation_timing: none
+    ms_acquisition_scheme: dda
+    ms_analyzer_family: orbitrap
+    ms_fragmentation_mode: cid
+    ms_search_mode: database_search
+    ms_rescoring_method: iprophet
+    fdr_tier: strict_le_1pct
+    fdr_level: psm
+
+  SYSMHC00001_carone_160207_Aebersold_Switzerland_JY:
+    systemhc_id: SYSMHC00001
+    study_id: systemhc:SYSMHC00001:pilot
+    pmid: 28985418
+    reference_year: 2018
+    species: Homo sapiens
+    mhc_class: "I"
+    verified_alleles:
+      - HLA-A*02:01
+      - HLA-B*07:02
+      - HLA-C*07:02
+    genotype_evidence: Homozygous EBV-LCL JY (CVCL_0108)
+    cell_line_name: JY
+    source_tissue: blood
+    disease: ""
+    disease_category: healthy
+    specimen_context:
+      - cell_line
+      - ebv_lcl
+    perturbation_mode: none
+    mhc_capture_locus: HLA-I
+    capture_clone: W6/32
+    ms_prep_protocol: acid_elution_ip
+    ms_alkylation_state: unalkylated
+    ms_reduction_reagent: none
+    ms_alkylation_timing: none
+    ms_acquisition_scheme: dda
+    ms_analyzer_family: tof
+    ms_fragmentation_mode: cid
+    ms_search_mode: database_search
+    ms_rescoring_method: iprophet
+    fdr_tier: strict_le_1pct
+    fdr_level: psm
+
+  SYSMHC00001_ternetten_160207_Ternette_UK_Jurkat:
+    systemhc_id: SYSMHC00001
+    study_id: systemhc:SYSMHC00001:pilot
+    pmid: 28985418
+    reference_year: 2018
+    species: Homo sapiens
+    mhc_class: "I"
+    verified_alleles:
+      - HLA-A*03:01
+      - HLA-B*07:02
+      - HLA-B*35:03
+      - HLA-C*04:01
+      - HLA-C*07:02
+    genotype_evidence: DSMZCellDive / PMID 25810538 Jurkat (CVCL_0065)
+    cell_line_name: Jurkat
+    source_tissue: blood
+    disease: T-cell acute lymphoblastic leukemia
+    disease_category: cancer
+    specimen_context:
+      - cell_line
+    perturbation_mode: none
+    mhc_capture_locus: HLA-I
+    capture_clone: W6/32
+    ms_prep_protocol: acid_elution_ip
+    ms_alkylation_state: unalkylated
+    ms_reduction_reagent: none
+    ms_alkylation_timing: none
+    ms_acquisition_scheme: dda
+    ms_analyzer_family: tof
+    ms_fragmentation_mode: cid
+    ms_search_mode: database_search
+    ms_rescoring_method: iprophet
+    fdr_tier: strict_le_1pct
+    fdr_level: psm
+
+  SYSMHC00001_marcillam_160207_marcilla_Spain_C1R_B39:
+    systemhc_id: SYSMHC00001
+    study_id: systemhc:SYSMHC00001:pilot
+    pmid: 28985418
+    reference_year: 2018
+    species: Homo sapiens
+    mhc_class: "I"
+    verified_alleles:
+      - HLA-B*39:01
+      - HLA-B*35:03
+      - HLA-C*04:01
+    genotype_evidence: C1R endogenous (HLA-B*35:03, HLA-C*04:01) + transfected HLA-B*39:01 (anchor motif P2=H/R, P9=L/M/F)
+    cell_line_name: C1R
+    source_tissue: blood
+    disease: ""
+    disease_category: healthy
+    specimen_context:
+      - cell_line
+      - ebv_lcl
+    perturbation_mode: transfection
+    perturbation_target: HLA-B*39:01
+    mhc_capture_locus: HLA-I
+    capture_clone: W6/32
+    ms_prep_protocol: acid_elution_ip
+    ms_alkylation_state: unalkylated
+    ms_reduction_reagent: none
+    ms_alkylation_timing: none
+    ms_acquisition_scheme: dda
+    ms_analyzer_family: tof
+    ms_fragmentation_mode: cid
+    ms_search_mode: database_search
+    ms_rescoring_method: iprophet
+    fdr_tier: strict_le_1pct
+    fdr_level: psm
+
+  SYSMHC00001_marcillam_160207_marcilla_Spain_C1R_B40:
+    systemhc_id: SYSMHC00001
+    study_id: systemhc:SYSMHC00001:pilot
+    pmid: 28985418
+    reference_year: 2018
+    species: Homo sapiens
+    mhc_class: "I"
+    verified_alleles:
+      - HLA-B*40:02
+      - HLA-B*35:03
+      - HLA-C*04:01
+    genotype_evidence: C1R endogenous (HLA-B*35:03, HLA-C*04:01) + Marcilla C1R-HLA-B*40:02 (PMID 24366607; P2=E, P9=L/F/V/M)
+    cell_line_name: C1R
+    source_tissue: blood
+    disease: ""
+    disease_category: healthy
+    specimen_context:
+      - cell_line
+      - ebv_lcl
+    perturbation_mode: transfection
+    perturbation_target: HLA-B*40:02
+    mhc_capture_locus: HLA-I
+    capture_clone: W6/32
+    ms_prep_protocol: acid_elution_ip
+    ms_alkylation_state: unalkylated
+    ms_reduction_reagent: none
+    ms_alkylation_timing: none
+    ms_acquisition_scheme: dda
+    ms_analyzer_family: tof
+    ms_fragmentation_mode: cid
+    ms_search_mode: database_search
+    ms_rescoring_method: iprophet
+    fdr_tier: strict_le_1pct
+    fdr_level: psm
+
+  SYSMHC00001_schittenhelmr_160207_Purcell_Australia_C1R:
+    systemhc_id: SYSMHC00001
+    study_id: systemhc:SYSMHC00001:pilot
+    pmid: 28985418
+    reference_year: 2018
+    species: Homo sapiens
+    mhc_class: "I"
+    verified_alleles:
+      - HLA-B*27:05
+      - HLA-B*35:03
+      - HLA-C*04:01
+    genotype_evidence: C1R endogenous (HLA-B*35:03, HLA-C*04:01) + Purcell/Schittenhelm C1R-HLA-B*27:05 (P2=R, P9=F/L/Y/M/R)
+    cell_line_name: C1R
+    source_tissue: blood
+    disease: ""
+    disease_category: healthy
+    specimen_context:
+      - cell_line
+      - ebv_lcl
+    perturbation_mode: transfection
+    perturbation_target: HLA-B*27:05
+    mhc_capture_locus: HLA-I
+    capture_clone: W6/32
+    ms_prep_protocol: acid_elution_ip
+    ms_alkylation_state: unalkylated
+    ms_reduction_reagent: none
+    ms_alkylation_timing: none
+    ms_acquisition_scheme: dda
+    ms_analyzer_family: tof
+    ms_fragmentation_mode: cid
+    ms_search_mode: database_search
+    ms_rescoring_method: iprophet
+    fdr_tier: strict_le_1pct
+    fdr_level: psm

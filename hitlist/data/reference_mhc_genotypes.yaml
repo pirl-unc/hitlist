@@ -9376,11 +9376,12 @@ cell_lines:
     - HLA-DQA1*01:05/DQB1*05:01
     - HLA-DRB1*10:01
     - HLA-DRB1*11:01
+    - HLA-DRB3*01:01
     mhc_null_class_i: false
     typing_method: gold_reference_panel
     typing_confidence: high
     evidence_reference: Human cell line MUTZ-3 (Cellosaurus CVCL_1433, CC BY 4.0); verified HLA typing
-      (DSMZCellDive=ACC-295).
+      (DSMZCellDive=ACC-295; HLA-DRB3*01:01 per Mommen et al. 2016 PMID 26764012 / PMC4824864).
   Malme-3M:
     species: Homo sapiens
     cvcl: CVCL_1438

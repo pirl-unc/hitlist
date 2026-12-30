@@ -145,6 +145,71 @@ class _FakeMhcCatalog:
                 alpha_entry=_FakeChainEntry(gene="DQA1"),
                 beta_entry=_FakeChainEntry(gene="DQB1"),
             )
+        # Faithful IPD-IMGT/HLA groove fixtures from mhcseqs for promoted SysteMHC/IEDB alleles (#1827)
+        real_class1 = {
+            "HLA-A*24:02": (
+                "A",
+                "GSHSMRYFSTSVSRPGRGEPRFIAVGYVDDTQF",
+                "GSHTLQMMFGCDVGSDGRFLRGYHQYAYDGKDY",
+            ),
+            "HLA-B*15:11": (
+                "B",
+                "GSHSMRYFYTAMSRPGRGEPRFIAVGYVDDTQF",
+                "GSHTLQRMYGCDVGPDGRLLRGHDQSAYDGKDY",
+            ),
+            "HLA-B*27:05": (
+                "B",
+                "GSHSMRYFHTSVSRPGRGEPRFITVGYVDDTLF",
+                "GSHTLQNMYGCDVGPDGRLLRGYHQDAYDGKDY",
+            ),
+            "HLA-B*35:01": (
+                "B",
+                "GSHSMRYFYTAMSRPGRGEPRFIAVGYVDDTQF",
+                "GSHIIQRMYGCDLGPDGRLLRGHDQSAYDGKDY",
+            ),
+            "HLA-C*03:03": (
+                "C",
+                "GSHSMRYFYTAVSRPGRGEPHFIAVGYVDDTQF",
+                "RSHIIQRMYGCDVGPDGRLLRGYDQYAYDGKDY",
+            ),
+        }
+        if tok in real_class1:
+            gene, g1, g2 = real_class1[tok]
+            return _FakeEctodomain(
+                allele=tok,
+                mhc_class="I",
+                species="Homo sapiens",
+                species_category="human",
+                groove1=g1,
+                groove2=g2,
+                alpha_entry=_FakeChainEntry(gene=gene),
+            )
+        real_class2_dr = {
+            "HLA-DRB1*10:01": ("DRB1", "GDTRPRFLEEVKFECHFFNGTERVRLLERRVHN"),
+            "HLA-DRA*01:01/DRB1*10:01": ("DRB1", "GDTRPRFLEEVKFECHFFNGTERVRLLERRVHN"),
+            "HLA-DRA*01:01/HLA-DRB1*10:01": ("DRB1", "GDTRPRFLEEVKFECHFFNGTERVRLLERRVHN"),
+            "HLA-DRB1*11:01": ("DRB1", "GDTRPRFLEYSTSECHFFNGTERVRFLDRYFYN"),
+            "HLA-DRA*01:01/DRB1*11:01": ("DRB1", "GDTRPRFLEYSTSECHFFNGTERVRFLDRYFYN"),
+            "HLA-DRA*01:01/HLA-DRB1*11:01": ("DRB1", "GDTRPRFLEYSTSECHFFNGTERVRFLDRYFYN"),
+            "HLA-DRB3*01:01": ("DRB3", "GDTRPRFLELRKSECHFFNGTERVRYLDRYFHN"),
+            "HLA-DRA*01:01/DRB3*01:01": ("DRB3", "GDTRPRFLELRKSECHFFNGTERVRYLDRYFHN"),
+            "HLA-DRA*01:01/HLA-DRB3*01:01": ("DRB3", "GDTRPRFLELRKSECHFFNGTERVRYLDRYFHN"),
+        }
+        if tok in real_class2_dr:
+            b_gene, g2 = real_class2_dr[tok]
+            b_tok = tok.split("/")[-1]
+            if not b_tok.startswith("HLA-"):
+                b_tok = f"HLA-{b_tok}"
+            return _FakeEctodomain(
+                allele=f"HLA-DRA*01:01/{b_tok}",
+                mhc_class="II",
+                species="Homo sapiens",
+                species_category="human",
+                groove1="IKEEHVIIQAEFYLNPDQSGEFMFDFDGDEIFH",
+                groove2=g2,
+                alpha_entry=_FakeChainEntry(gene="DRA"),
+                beta_entry=_FakeChainEntry(gene=b_gene),
+            )
         if tok in {"HLA-E*01:01", "HLA-E*01:03"}:
             return _FakeEctodomain(
                 allele=tok,
@@ -6967,3 +7032,415 @@ def test_tcell_immunogenicity_overlap_registry_parsers_1831(tmp_path: Path) -> N
         [],
         [],
     ]
+
+
+def test_other_assays_migration_and_systemhc_promotion_1827(tmp_path: Path) -> None:
+    """Verify #1827: non-SysteMHC other_assays migrate cleanly and promoted SysteMHC cohorts use verified haplotypes."""
+    from hitlist.systemhc_atlas import load_systemhc_promoted_cohorts
+    from hitlist.v2 import open_release, verify_release_dir
+    from hitlist.v2.collate import build_v2_release
+
+    # 1. Verify promoted cohorts YAML contract
+    cfg = load_systemhc_promoted_cohorts()
+    assert len(cfg["samples"]) == 17
+    assert (
+        "SYSMHC00001_carone_161024_aebersold_switzerland_Mtb_"
+        in cfg["excluded_synthetic_sample_prefixes"]
+    )
+    fib_alleles = cfg["samples"]["SYSMHC00004_bassanim_160817_Mann_Germany_Fib"]["verified_alleles"]
+    assert "HLA-B*15:18" in fib_alleles
+    assert "HLA-B*15:186" not in fib_alleles
+
+    # 2. Build minimal synthetic bundle with other_assays.parquet covering all 4 IEDB routes + skipped systemhc row
+    bundle_dir = tmp_path / "bundle"
+    bundle_dir.mkdir()
+    pd.DataFrame(
+        [
+            {
+                "sample_id": "iedb:s1",
+                "study_id": "pmid:11111111",
+                "source": "iedb",
+                "pmid": 11111111,
+                "reference_year": 2020,
+                "mhc_species": "Homo sapiens",
+                "mhc_class": "I",
+                "mhc_allele_set": "HLA-A*02:01",
+                "cell_line_name": "JY",
+                "source_tissue": "blood",
+                "disease": "",
+            }
+        ]
+    ).to_parquet(bundle_dir / "samples.parquet")
+    pd.DataFrame(
+        [
+            {
+                "sample_id": "iedb:s1",
+                "peptide": "GILGFVFTL",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 11111111,
+                "reference_year": 2020,
+                "source": "iedb",
+                "provenance_id": "prov_ms_pos_1",
+                "assay_iri": "http://iedb.org/assay/1",
+                "qualitative_measurement": "Positive",
+                "ms_confidence_tier": "strict_le_1pct",
+                "ms_id_evidence": "msms_direct",
+                "is_predicted_restriction": False,
+                "is_potential_contaminant": False,
+            }
+        ]
+    ).to_parquet(bundle_dir / "mhc_ligand_ms_observations.parquet")
+    pd.DataFrame(
+        [
+            # (a) Measured negative MS -> mhc_ms_peptides (detected=False)
+            {
+                "peptide": "NEGMSPEPT",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-B*27:05",
+                "mhc_restriction": "HLA-B*27:05",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 28188227,
+                "reference_year": 2017,
+                "source": "iedb",
+                "provenance_id": "prov_neg_ms",
+                "assay_iri": "http://iedb.org/assay/neg1",
+                "assay_modality": "ms",
+                "assay_method": "cellular MHC/mass spectrometry",
+                "qualitative_measurement": "Negative",
+                "ms_outcome_status": "negative",
+                "is_predicted_restriction": False,
+                "pdb_id": "",
+                "cell_line_name": "",
+                "source_tissue": "spleen",
+                "disease": "",
+            },
+            # (b) 3D pMHC crystal structure -> pmhc_assays (endpoint=pmhc_structure)
+            {
+                "peptide": "STRACTPEP",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 12345678,
+                "reference_year": 2015,
+                "source": "iedb",
+                "provenance_id": "prov_struct",
+                "assay_iri": "http://iedb.org/assay/struct1",
+                "assay_modality": "structural",
+                "assay_method": "x-ray crystallography",
+                "qualitative_measurement": "Positive",
+                "ms_outcome_status": "positive_result",
+                "is_predicted_restriction": False,
+                "pdb_id": "1AKJ",
+                "cell_line_name": "",
+                "source_tissue": "",
+                "disease": "",
+            },
+            # (c) Edman degradation -> pmhc_assays (endpoint=non_ms_ligand_elution, detector=edman_degradation)
+            {
+                "peptide": "EDMANPEPT",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 10358176,
+                "reference_year": 1999,
+                "source": "iedb",
+                "provenance_id": "prov_edman",
+                "assay_iri": "http://iedb.org/assay/edman1",
+                "assay_modality": "non_ms_ligand",
+                "assay_method": "Edman degradation",
+                "qualitative_measurement": "Positive",
+                "ms_outcome_status": "positive_result",
+                "is_predicted_restriction": False,
+                "pdb_id": "",
+                "cell_line_name": "JY",
+                "source_tissue": "blood",
+                "disease": "",
+            },
+            # (d) Coelution -> pmhc_assays (endpoint=non_ms_ligand_elution, detector=coelution)
+            {
+                "peptide": "CAELATPEP",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 10358177,
+                "reference_year": 2000,
+                "source": "iedb",
+                "provenance_id": "prov_coel",
+                "assay_iri": "http://iedb.org/assay/coel1",
+                "assay_modality": "non_ms_ligand",
+                "assay_method": "coelution",
+                "qualitative_measurement": "Negative",
+                "ms_outcome_status": "negative",
+                "is_predicted_restriction": False,
+                "pdb_id": "",
+                "cell_line_name": "",
+                "source_tissue": "",
+                "disease": "",
+            },
+            # (e) Non-MS T-cell recognition -> receptor_assays (endpoint=other_cellular_tcell)
+            {
+                "peptide": "TCELLRECP",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 10358178,
+                "reference_year": 2001,
+                "source": "iedb",
+                "provenance_id": "prov_tcell",
+                "assay_iri": "http://iedb.org/assay/tcell1",
+                "assay_modality": "non_ms_ligand",
+                "assay_method": "T cell recognition",
+                "qualitative_measurement": "Positive",
+                "ms_outcome_status": "positive_result",
+                "is_predicted_restriction": False,
+                "pdb_id": "",
+                "cell_line_name": "",
+                "source_tissue": "blood",
+                "disease": "",
+            },
+            # (f) Legacy systemhc_atlas row in other_assays.parquet MUST be skipped!
+            {
+                "peptide": "LEGACYDRP",
+                "peptide_modifications": "",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 27869121,
+                "reference_year": 2016,
+                "source": "systemhc_atlas",
+                "provenance_id": "prov_sys_legacy",
+                "assay_iri": "systemhc_atlas:180409:line:99",
+                "assay_modality": "ms",
+                "assay_method": "mass spectrometry",
+                "qualitative_measurement": None,
+                "ms_outcome_status": "unestablished",
+                "is_predicted_restriction": True,
+                "pdb_id": "",
+                "cell_line_name": "",
+                "source_tissue": "",
+                "disease": "",
+            },
+        ]
+    ).to_parquet(bundle_dir / "other_assays.parquet")
+
+    # 3. Synthetic SysteMHC CSV covering promoted samples, duplicate isoform aggregation,
+    #    bogus top_allele discard, synthetic Mtb exclusion, short Class II exclusion, and prob<0.99 exclusion.
+    sys_csv = tmp_path / "systemhc_mini.csv"
+    pd.DataFrame(
+        [
+            # Promoted Class II Mommen 2016 (2 isoform rows -> aggregated n_psms=5, pep=0.002)
+            {
+                "dir0": "d1",
+                "SysteMHC_ID": "SYSMHC00015",
+                "SampleID": '<a href="/x">SYSMHC00015_Mommeng_161005_Heck_Netherlands_HCD_SCX_combined</a>',
+                "protein_id": "sp|P1|A_HUMAN",
+                "search_hit": "MAMMENCLASSIIPEP",
+                "prob": 0.995,
+                "annotation_score": 12.0,
+                "numNeighbors": 1,
+                "spectral_counts": 2,
+                "top_allele": "HLA-A*99:99",  # Bogus computational top_allele MUST be discarded!
+                "MHCClass": "II",
+                "Organism": "Human",
+            },
+            {
+                "dir0": "d1",
+                "SysteMHC_ID": "SYSMHC00015",
+                "SampleID": "SYSMHC00015_Mommeng_161005_Heck_Netherlands_HCD_SCX_combined",
+                "protein_id": "sp|P2|B_HUMAN",
+                "search_hit": "MAMMENCLASSIIPEP",
+                "prob": 0.998,
+                "annotation_score": 99.0,
+                "numNeighbors": 1,
+                "spectral_counts": 3,
+                "top_allele": "unclassified",
+                "MHCClass": "II",
+                "Organism": "Human",
+            },
+            # Short Class II (<12 aa) MUST be excluded
+            {
+                "dir0": "d1",
+                "SysteMHC_ID": "SYSMHC00015",
+                "SampleID": "SYSMHC00015_Mommeng_161005_Heck_Netherlands_HCD_SCX_combined",
+                "protein_id": "sp|P3|C_HUMAN",
+                "search_hit": "SHARTCIIP",
+                "prob": 0.999,
+                "annotation_score": 5.0,
+                "numNeighbors": 1,
+                "spectral_counts": 1,
+                "top_allele": "",
+                "MHCClass": "II",
+                "Organism": "Human",
+            },
+            # Promoted Class I THP-1 BCG (verified 5-allele haplotype, perturbation_mode=infection_or_antigen_pulse)
+            {
+                "dir0": "d2",
+                "SysteMHC_ID": "SYSMHC00002",
+                "SampleID": "SYSMHC00002_bassanim_160330_Mann_Germany_THP1_BCG_001",
+                "protein_id": "sp|P4|D_HUMAN",
+                "search_hit": "THPANEMSP",
+                "prob": 0.994,
+                "annotation_score": 25.0,
+                "numNeighbors": 1,
+                "spectral_counts": 4,
+                "top_allele": "HLA-C*01:02",  # Wrong top_allele MUST be discarded!
+                "MHCClass": "I",
+                "Organism": "Human",
+            },
+            # Low prob (<0.99) MUST be excluded
+            {
+                "dir0": "d2",
+                "SysteMHC_ID": "SYSMHC00002",
+                "SampleID": "SYSMHC00002_bassanim_160330_Mann_Germany_THP1_BCG_001",
+                "protein_id": "sp|P5|E_HUMAN",
+                "search_hit": "LAWPRABPP",
+                "prob": 0.95,
+                "annotation_score": 5.0,
+                "numNeighbors": 1,
+                "spectral_counts": 1,
+                "top_allele": "HLA-A*02:01",
+                "MHCClass": "I",
+                "Organism": "Human",
+            },
+            # Synthetic 15-mer Mtb library MUST be excluded!
+            {
+                "dir0": "d3",
+                "SysteMHC_ID": "SYSMHC00001",
+                "SampleID": "SYSMHC00001_carone_161024_aebersold_switzerland_Mtb_1",
+                "protein_id": "Rv0950c",
+                "search_hit": "SYNTHETICMTALIK",
+                "prob": 0.999,
+                "annotation_score": None,
+                "numNeighbors": 1,
+                "spectral_counts": 10,
+                "top_allele": "",
+                "MHCClass": "II",
+                "Organism": "Mycobacterium tuberculosis",
+            },
+            # Redundant re-searched IEDB cohort (SYSMHC00023) MUST be excluded!
+            {
+                "dir0": "d4",
+                "SysteMHC_ID": "SYSMHC00023",
+                "SampleID": "SYSMHC00023_Bassani_Mel15",
+                "protein_id": "sp|P6|F_HUMAN",
+                "search_hit": "REDANDANT",
+                "prob": 0.999,
+                "annotation_score": 5.0,
+                "numNeighbors": 1,
+                "spectral_counts": 2,
+                "top_allele": "HLA-A*02:01",
+                "MHCClass": "I",
+                "Organism": "Human",
+            },
+        ]
+    ).to_csv(sys_csv, index=False)
+
+    out_dir = tmp_path / "rel_1827"
+    mf = build_v2_release(
+        out_dir,
+        bundle_dir=bundle_dir,
+        systemhc_atlas_path=sys_csv,
+        structural_registers_path="",
+        proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
+        verify=True,
+        verbose=False,
+    )
+    verify_release_dir(out_dir, check_hashes=True, check_foreign_keys=True)
+    assert mf["sources"]["other_assays_migrated"] == {
+        "ms_negative": 1,
+        "structural": 1,
+        "non_ms_ligand": 2,
+        "receptor": 1,
+    }
+    assert mf["sources"]["systemhc_promoted_rows"] == 2
+
+    rel = open_release(out_dir)
+    samples = rel.samples.to_pandas().set_index("sample_id")
+    mhc_map = rel.mhc.to_pandas().set_index("mhc_id")["canonical_allele"].to_dict()
+
+    ms = rel.read_table("mhc_ms_peptides.parquet").to_pandas()
+    assert set(ms["peptide"]) == {"GILGFVFTL", "NEGMSPEPT", "MAMMENCLASSIIPEP", "THPANEMSP"}
+    assert "LEGACYDRP" not in set(ms["peptide"])
+    assert "SYNTHETICMTALIK" not in set(ms["peptide"])
+    assert "REDANDANT" not in set(ms["peptide"])
+    assert "SHARTCIIP" not in set(ms["peptide"])
+    assert "LAWPRABPP" not in set(ms["peptide"])
+
+    # Verify negative MS row
+    neg_row = ms[ms["peptide"] == "NEGMSPEPT"].iloc[0]
+    assert bool(neg_row["detected"]) is False
+    assert neg_row["ms_id_evidence"] == "unobserved"
+
+    # Verify promoted Mommen 2016 Class II row: verified 3-allele DR haplotype, n_psms=5, pep~0.002
+    mom_row = ms[ms["peptide"] == "MAMMENCLASSIIPEP"].iloc[0]
+    assert bool(mom_row["detected"]) is True
+    assert bool(mom_row["is_predicted_restriction"]) is False
+    assert int(mom_row["n_psms"]) == 5
+    assert abs(float(mom_row["pep"]) - 0.002) < 1e-5
+    mom_s = samples.loc[int(mom_row["sample_id"])]
+    assert mom_s["cell_line_name"] == "MUTZ-3"
+    assert mom_s["capture_clone"] == "L243"
+    assert mom_s["mhc_capture_locus"] == "HLA-DR"
+    assert mom_s["ms_fragmentation_mode"] == "hcd"
+    assert mom_s["ms_rescoring_method"] == "iprophet"
+    mom_alleles = {mhc_map[int(mid)] for mid in mom_s["mhc_ids"]}
+    assert any("DRB1*10:01" in a for a in mom_alleles)
+    assert any("DRB1*11:01" in a for a in mom_alleles)
+    assert any("DRB3*01:01" in a for a in mom_alleles)
+
+    # Verify promoted THP-1 BCG row: verified 5-allele haplotype (NOT bogus HLA-C*01:02!)
+    thp_row = ms[ms["peptide"] == "THPANEMSP"].iloc[0]
+    assert int(thp_row["n_psms"]) == 4
+    thp_s = samples.loc[int(thp_row["sample_id"])]
+    assert thp_s["perturbation_mode"] == "infection_or_antigen_pulse"
+    assert thp_s["capture_clone"] == "W6/32"
+    thp_alleles = {mhc_map[int(mid)] for mid in thp_s["mhc_ids"]}
+    assert thp_alleles == {
+        "HLA-A*02:01",
+        "HLA-A*24:02",
+        "HLA-B*15:11",
+        "HLA-B*35:01",
+        "HLA-C*03:03",
+    }
+
+    # Verify migrated pmhc_assays (structural + Edman + coelution) and receptor_assays (T cell)
+    pmhc = rel.read_table("pmhc_assays.parquet").to_pandas()
+    assert set(pmhc["peptide"]) == {"STRACTPEP", "EDMANPEPT", "CAELATPEP"}
+    st_row = pmhc[pmhc["peptide"] == "STRACTPEP"].iloc[0]
+    assert st_row["endpoint"] == "pmhc_structure"
+    assert st_row["source_record_id"] == "pdb:1AKJ"
+    assert samples.loc[int(st_row["sample_id"]), "assay_detector"] == "x_ray_or_cryoem"
+    ed_row = pmhc[pmhc["peptide"] == "EDMANPEPT"].iloc[0]
+    assert ed_row["endpoint"] == "non_ms_ligand_elution"
+    assert float(ed_row["value"]) == 1.0
+    assert samples.loc[int(ed_row["sample_id"]), "assay_detector"] == "edman_degradation"
+    co_row = pmhc[pmhc["peptide"] == "CAELATPEP"].iloc[0]
+    assert float(co_row["value"]) == 0.0
+    assert samples.loc[int(co_row["sample_id"]), "assay_detector"] == "coelution"
+
+    rec = rel.read_table("receptor_assays.parquet").to_pandas()
+    assert list(rec["peptide"]) == ["TCELLRECP"]
+    assert rec.iloc[0]["endpoint"] == "other_cellular_tcell"
+    assert rec.iloc[0]["coreceptor"] == "CD8"

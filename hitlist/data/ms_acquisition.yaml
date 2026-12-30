@@ -774,6 +774,22 @@ pmids:
     search_mode: database_search
     search_database_scope: canonical_reference
     source: ncbi_pmc_html:PMC4799800
+  26764012:
+    instrument: LTQ Orbitrap Elite
+    fragmentation: EThcD;HCD;ETD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: L243
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
+    search_engine: Proteome Discoverer;Mascot;Comet
+    search_mode: database_search
+    search_modifications: M:Oxidation;N:Deamidation;Q:Deamidation;C:Cysteinylation
+    fdr: 1%
+    proteomics_accessions: PXD002951
+    search_database_scope: canonical_reference
+    source: europepmc_xml:PMC4824864
   26768311:
     instrument: LTQ
     prep_protocol: acid_elution_ip

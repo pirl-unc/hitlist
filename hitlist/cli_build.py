@@ -30,6 +30,7 @@ def _data_build(args: argparse.Namespace) -> None:
         use_uniprot_search=args.use_uniprot,
         build_mappings=not args.no_mappings,
         include_line_expression=not args.no_line_expression,
+        include_systemhc_atlas=args.include_systemhc_atlas,
     )
 
 
@@ -176,6 +177,16 @@ def _add_build_observations_args(p: argparse.ArgumentParser) -> None:
             "Skip materializing line_expression.parquet during an MS-only bundle build (#1805). "
             "Publishes a complete, hash-verifiable generation with an explicitly omitted 0-row "
             "line_expression.parquet; run `hitlist build line-expression` later to add RNA-seq."
+        ),
+    )
+    p.add_argument(
+        "--include-systemhc-atlas",
+        action="store_true",
+        default=False,
+        help=(
+            "Opt in to scanning the legacy 2019 SysteMHC Atlas archive into bundle "
+            "other_assays.parquet during mhc-bundle builds (#1827). Disabled by default "
+            "because verified non-IEDB SysteMHC cohorts are promoted directly during release builds."
         ),
     )
     p.add_argument("--force", "-f", action="store_true", help="Rebuild even if cached")

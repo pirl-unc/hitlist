@@ -90,20 +90,26 @@ from .parquet_io import atomic_write_parquet, concat_non_empty
 _OBSERVATIONS_ARTIFACT_VERSION = 12
 
 
-def _source_paths() -> dict[str, Path]:
-    """Resolve registered IEDB, CEDAR, NetMHCstabpan, Kim 2014, NetMHCIIpan-4.3 BA, and SysteMHC Atlas paths."""
+def _source_paths(*, include_systemhc_atlas: bool = False) -> dict[str, Path]:
+    """Resolve registered IEDB, CEDAR, NetMHCstabpan, Kim 2014, NetMHCIIpan-4.3 BA, and optional SysteMHC Atlas paths.
+
+    Legacy ``systemhc_atlas`` full-archive scanning is opt-in (``include_systemhc_atlas=False`` by
+    default, #1827) because curated non-IEDB cohorts with verified full HLA haplotypes are promoted
+    directly during release collation and the remaining re-searched cohorts duplicate IEDB.
+    """
     from .downloads import FETCHABLE_DATASETS, data_dir, get_path
 
     sources: dict[str, Path] = {}
-    for name in (
+    names: tuple[str, ...] = (
         "iedb",
         "cedar",
         "netmhcstabpan",
         "kim2014",
         "netmhciipan43_ba",
         "jappe_2020_thermostability",
-        "systemhc_atlas",
-    ):
+        *(("systemhc_atlas",) if include_systemhc_atlas else ()),
+    )
+    for name in names:
         with contextlib.suppress(KeyError, FileNotFoundError):
             p = get_path(name)
             if p.exists():
@@ -1140,6 +1146,7 @@ def build_observations(
     use_uniprot_search: bool = False,
     build_mappings: bool = True,
     include_line_expression: bool = True,
+    include_systemhc_atlas: bool = False,
 ) -> Path:
     """Build the unified observations table from IEDB + CEDAR.
 
@@ -1189,7 +1196,9 @@ def build_observations(
     # A rebuild in a long-lived Python process must use the same current
     # curation whose fingerprints will be written into its metadata.
     _clear_curation_caches()
-    paths = _source_paths()
+    paths = (
+        _source_paths(include_systemhc_atlas=True) if include_systemhc_atlas else _source_paths()
+    )
     if not paths:
         raise FileNotFoundError(
             "No IEDB/CEDAR data registered. Use: hitlist data register iedb /path/to/file.csv"
@@ -1300,6 +1309,7 @@ def build_observations(
             "fetch_missing_proteomes": fetch_missing_proteomes,
             "use_uniprot_search": use_uniprot_search,
             "include_line_expression": include_line_expression,
+            "include_systemhc_atlas": include_systemhc_atlas,
         },
     )
     print(f"Published complete dataset: {published[MS_LIGAND_FILE].parent}")
@@ -1314,6 +1324,7 @@ def build_mhc_bundle(
     use_uniprot_search: bool = False,
     build_mappings: bool = True,
     include_line_expression: bool = True,
+    include_systemhc_atlas: bool = False,
 ) -> Path:
     """Build the multi-table MHC evidence bundle (MS elution, binding, other, samples, mappings) (#1035).
 
@@ -1327,6 +1338,7 @@ def build_mhc_bundle(
         use_uniprot_search=use_uniprot_search,
         build_mappings=build_mappings,
         include_line_expression=include_line_expression,
+        include_systemhc_atlas=include_systemhc_atlas,
     )
 
 

@@ -53,12 +53,14 @@ import mhcgnomes
 import numpy as np
 import pandas as pd
 
+from .curation_yaml import load_curation_yaml
 from .provenance import file_digest
 
 REVISION = "systemhc_atlas_180409_v3"
 DATASET_NAME = "systemhc_atlas"
 ATLAS_PMID = 28985418
 CONTRACT_PATH = Path(__file__).parent / "data" / "evidence_revisions" / "systemhc_atlas_180409.json"
+PROMOTED_COHORTS_PATH = Path(__file__).parent / "data" / "systemhc_promoted_cohorts.yaml"
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _PLAIN_AA_RE = re.compile(r"^[ACDEFGHIKLMNPQRSTVWY]+$")
 
@@ -111,6 +113,15 @@ _ORGANISM_MAP: dict[str, tuple[str, str]] = {
 def load_systemhc_atlas_contract() -> dict[str, Any]:
     """Load the pinned SysteMHC Atlas 180409_master_final contract JSON."""
     return json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=1)
+def load_systemhc_promoted_cohorts() -> dict[str, Any]:
+    """Load curated non-IEDB SysteMHC Atlas cohorts promoted with verified full HLA haplotypes (#1827)."""
+    if not PROMOTED_COHORTS_PATH.is_file():
+        return {"samples": {}, "min_iprophet_prob": 0.99, "excluded_synthetic_sample_prefixes": []}
+    raw = load_curation_yaml(PROMOTED_COHORTS_PATH) or {}
+    return dict(raw) if isinstance(raw, dict) else {"samples": {}}
 
 
 @lru_cache(maxsize=1)

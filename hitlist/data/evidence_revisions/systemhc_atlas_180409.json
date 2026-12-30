@@ -93,7 +93,10 @@
         "n_unique_peptides": 50213
       },
       "reconciliation_status": "multi_lab_pilot_fallback",
-      "reconciliation_note": "Archive contains 90 multi-lab pilot samples across Kowalewski/Rammensee PBMCs, Caron/Aebersold Mtb, Ternette Jurkat, Marcilla, and Purcell with no single original PMID. Kept original_pmid=null (contributor original_pmid='') and Atlas PMID 28985418 strictly as fallback_pmid rather than wholesale relabeling to Atlas v.231201's PMID 26154972 / PXD001872.",
+      "reconciliation_note": "Archive contains 90 multi-lab pilot samples across Kowalewski/Rammensee PBMCs, Caron/Aebersold 69-sample 15-mer synthetic Mtb peptide library (Mtb_1..Mtb_305, 60,223 rows at prob>=0.99 — NOT endogenous MHC-II elutions), Ternette Jurkat, Marcilla C1R-B39/B40, and Purcell C1R-B27 with no single original PMID. Kept original_pmid=null (contributor original_pmid='') and Atlas PMID 28985418 strictly as fallback_pmid rather than wholesale relabeling to Atlas v.231201's PMID 26154972 / PXD001872.",
+      "synthetic_sample_prefixes": [
+        "SYSMHC00001_carone_161024_aebersold_switzerland_Mtb_"
+      ],
       "is_synthetic_library": false,
       "shared_lineage_origin": ""
     },

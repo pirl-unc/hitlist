@@ -256,7 +256,8 @@ options:
 ===== hitlist data build --help =====
 usage: hitlist data build [-h] [--no-mappings] [--with-flanking]
                           [--proteome-release PROTEOME_RELEASE] [--no-fetch-proteomes]
-                          [--use-uniprot] [--no-line-expression] [--force]
+                          [--use-uniprot] [--no-line-expression] [--include-systemhc-atlas]
+                          [--force]
 
 options:
   -h, --help            show this help message and exit
@@ -274,6 +275,11 @@ options:
                         (#1805). Publishes a complete, hash-verifiable generation with an
                         explicitly omitted 0-row line_expression.parquet; run `hitlist build line-
                         expression` later to add RNA-seq.
+  --include-systemhc-atlas
+                        Opt in to scanning the legacy 2019 SysteMHC Atlas archive into bundle
+                        other_assays.parquet during mhc-bundle builds (#1827). Disabled by default
+                        because verified non-IEDB SysteMHC cohorts are promoted directly during
+                        release builds.
   --force, -f           Rebuild even if cached
 
 ===== hitlist data fetch-proteomes --help =====
@@ -338,7 +344,8 @@ options:
 ===== hitlist build mhc-bundle --help =====
 usage: hitlist build mhc-bundle [-h] [--no-mappings] [--with-flanking]
                                 [--proteome-release PROTEOME_RELEASE] [--no-fetch-proteomes]
-                                [--use-uniprot] [--no-line-expression] [--force]
+                                [--use-uniprot] [--no-line-expression] [--include-systemhc-atlas]
+                                [--force]
 
 options:
   -h, --help            show this help message and exit
@@ -356,12 +363,18 @@ options:
                         (#1805). Publishes a complete, hash-verifiable generation with an
                         explicitly omitted 0-row line_expression.parquet; run `hitlist build line-
                         expression` later to add RNA-seq.
+  --include-systemhc-atlas
+                        Opt in to scanning the legacy 2019 SysteMHC Atlas archive into bundle
+                        other_assays.parquet during mhc-bundle builds (#1827). Disabled by default
+                        because verified non-IEDB SysteMHC cohorts are promoted directly during
+                        release builds.
   --force, -f           Rebuild even if cached
 
 ===== hitlist build observations --help =====
 usage: hitlist build mhc-bundle [-h] [--no-mappings] [--with-flanking]
                                 [--proteome-release PROTEOME_RELEASE] [--no-fetch-proteomes]
-                                [--use-uniprot] [--no-line-expression] [--force]
+                                [--use-uniprot] [--no-line-expression] [--include-systemhc-atlas]
+                                [--force]
 
 options:
   -h, --help            show this help message and exit
@@ -379,6 +392,11 @@ options:
                         (#1805). Publishes a complete, hash-verifiable generation with an
                         explicitly omitted 0-row line_expression.parquet; run `hitlist build line-
                         expression` later to add RNA-seq.
+  --include-systemhc-atlas
+                        Opt in to scanning the legacy 2019 SysteMHC Atlas archive into bundle
+                        other_assays.parquet during mhc-bundle builds (#1827). Disabled by default
+                        because verified non-IEDB SysteMHC cohorts are promoted directly during
+                        release builds.
   --force, -f           Rebuild even if cached
 
 ===== hitlist build line-expression --help =====
