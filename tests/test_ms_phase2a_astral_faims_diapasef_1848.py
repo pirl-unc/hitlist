@@ -506,7 +506,7 @@ def test_explicit_sample_search_and_rescoring_survive_study_defaults_1851(
         ]
     ).to_parquet(bundle_pq, index=False)
     reg_samps = SampleRegistry()
-    mhc_bundle = MhcCatalogBuilder()
+    mhc_bundle = MhcCatalogBuilder(catalog=object())
     mhc_bundle.finalize_table()
     reg_samps.load_bundle_ms_samples(bundle_pq, mhc_bundle, {})
     assert reg_samps.ms_proto_by_sid["s_explicit_none"]["ms_rescoring_method"] == "none"
@@ -667,7 +667,7 @@ def test_explicit_sample_search_and_rescoring_survive_study_defaults_1851(
     )
 
     samples = SampleRegistry()
-    mhc_b = MhcCatalogBuilder()
+    mhc_b = MhcCatalogBuilder(catalog=object())
     mhc_b.finalize_table()
     import itertools
     from collections import defaultdict
