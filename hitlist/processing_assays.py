@@ -1398,7 +1398,24 @@ def _apply_processing_assay_defaults(out: pd.DataFrame) -> None:
             inc_vals[i] = normalize_machinery_tokens(inc_vals[i])
             exc_vals[i] = normalize_machinery_tokens(exc_vals[i])
 
-        # MS acquisition metadata: row > YAML > ms_acquisition.yaml(pmid)
+        # MS acquisition metadata: row > YAML > ms_acquisition.yaml(pmid).
+        # Never propagate study-level MS instrument/search_engine onto explicitly
+        # non-MS endpoints (e.g. RMA-S flow cytometry in mixed-method studies, #1858).
+        is_non_ms_row = acq_vals[i].strip().lower() == "non_ms" or any(
+            tok in str(out["assay_method"].iloc[i] or "").lower()
+            for tok in ("flow_cytometry", "fluorescence", "radiometric", "spr", "bli", "elisa")
+        )
+        if is_non_ms_row:
+            if not acq_vals[i]:
+                acq_vals[i] = "non_ms"
+            if not prep_vals[i]:
+                prep_vals[i] = "unknown"
+            if not tier_vals[i]:
+                tier_vals[i] = "non_ms"
+            if not ev_vals[i]:
+                ev_vals[i] = "unreported"
+            continue
+
         ms_fb: dict[str, Any] = {}
         raw_pmid = pmid_vals[i]
         if pd.notna(raw_pmid):

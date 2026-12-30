@@ -1434,7 +1434,7 @@ def test_v2_alkylation_tcell_pmid_and_contrast_censoring_1757_1771(tmp_path: Pat
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 11
+    assert manifest["schema_version"] == 12
     rel = hitlist.open_release(out_dir, verify_hashes=True)
     s_df = rel.samples.to_pandas()
     qms_s = s_df[s_df["dataset_id"] == "ds_ko"]
@@ -2412,7 +2412,7 @@ def test_vdjdb_paired_tcr_and_pmid_years_cache_1780_1781(
         verbose=False,
     )
     # 1 tcell + 7 distinct VDJdb rows + 55 fixed-chain library rows = 63
-    assert manifest["schema_version"] == 11
+    assert manifest["schema_version"] == 12
     assert manifest["files"]["receptor_assays.parquet"]["n_rows"] == 63
 
     rel = open_release(out_dir)
@@ -3603,7 +3603,7 @@ def test_v2_schema_v7_vocab_multivertebrate_expression_and_insilico_filter(
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 11
+    assert manifest["schema_version"] == 12
     assert "fractionation" not in SAMPLES_SCHEMA.names
     assert "n_fractions" not in SAMPLES_SCHEMA.names
     assert {
@@ -3896,7 +3896,7 @@ def test_v2_schema_v8_chemistry_physics_splits_crystals_overlap_and_fbs(tmp_path
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 11
+    assert manifest["schema_version"] == 12
 
     rel = hitlist.open_release(out_dir, verify_hashes=True)
     s_df = rel.samples.to_pandas()
@@ -4863,7 +4863,7 @@ def test_v2_training_set_overlap_registry_parsers_and_decoy_exclusion(tmp_path: 
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 11
+    assert manifest["schema_version"] == 12
     tso_meta = manifest["training_set_overlap_sources"]
     assert tso_meta["netmhcpan_4_2"]["status"] == "loaded"
     assert tso_meta["netmhcpan_4_2"]["n_unique_peptides"] == 5

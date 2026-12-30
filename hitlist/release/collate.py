@@ -70,6 +70,7 @@ from ..binding_sources import (
 from ..curation import (
     canonical_binomial_species,
     load_ms_acquisition,
+    load_pmid_overrides,
     normalize_mhc_class_token,
 )
 from ..curation_yaml import load_curation_yaml
@@ -418,6 +419,9 @@ class _QmsContrastRow(NamedTuple):
     value_status: str
     log2_fc_vs_control: float | None
     q_value: float | None
+    protein_group_id: str = ""
+    quantity_kind: str = ""
+    stable_key: str = ""
 
 
 class _PaContrastRow(NamedTuple):
@@ -1755,6 +1759,55 @@ _SPECIALIZED_IP_PREP_PROTOCOLS: frozenset[str] = frozenset(
 )
 
 
+_CONTAMINANT_ELIGIBILITY_STATUSES: frozenset[str] = frozenset(
+    {
+        "contaminant_flagged",
+        "reverse_decoy_flagged",
+        "technical_standard_irt",
+        "calibration_standard",
+    }
+)
+
+
+def _is_biognosys_irt_protein(parent_protein_raw: str) -> bool:
+    """Detect Biognosys iRT synthetic retention-time standards without matching SIRT1 (#1854)."""
+    low = parent_protein_raw.strip().lower()
+    return bool(low) and ("biognosys" in low or "irt-kit" in low or "irt_kit" in low)
+
+
+def _aggregate_sample_ms_id_evidence(ev_set: set[str]) -> str:
+    """Aggregate per-row ``ms_id_evidence`` into an order-independent sample summary (#1855)."""
+    if not ev_set:
+        return "unknown"
+    observed = ev_set - {"unobserved", "unknown", ""}
+    if len(observed) == 1:
+        return next(iter(observed))
+    if len(observed) > 1:
+        return "mixed"
+    if "unobserved" in ev_set:
+        return "unobserved"
+    return "unknown"
+
+
+# Primary-source-verified #1857 corrections for stale bundle samples.parquet rows where older
+# ms_acquisition.yaml entries misattributed paper-level DIA or wrong instrument/search_mode.
+_STALE_BUNDLE_PROTOCOL_CORRECTIONS_1857: dict[int, dict[str, tuple[set[str], str]]] = {
+    40466865: {
+        "ms_acquisition_scheme": ({"dia"}, "dda"),
+        "ms_fragmentation_mode": ({"unknown"}, "hcd"),
+    },
+    28514659: {
+        "ms_acquisition_scheme": ({"dia"}, "unknown"),
+    },
+    40498839: {
+        "ms_search_mode": ({"database_search", "unknown"}, "spectral_library"),
+    },
+    29493099: {
+        "ms_acquisition_scheme": ({"dia"}, "dda"),
+    },
+}
+
+
 def _load_ms_acq_protocol_by_pmid() -> dict[int, dict[str, str]]:
     """Build normalized MS physics protocol defaults per PMID from ``ms_acquisition.yaml`` (#1848)."""
     out: dict[int, dict[str, str]] = {}
@@ -2342,6 +2395,10 @@ class SampleRegistry:
             lambda: defaultdict(lambda: defaultdict(int))
         )
         curated_proto_by_pmid = _load_ms_acq_protocol_by_pmid()
+        try:
+            pmid_overrides = load_pmid_overrides()
+        except Exception:
+            pmid_overrides = {}
 
         for rec in df.to_dict(orient="records"):
             raw_sid = _clean_str(rec.get("sample_id"))
@@ -2415,6 +2472,13 @@ class SampleRegistry:
                 curated_proto_by_pmid.get(pmid) if pmid is not None else None,
                 inferred_axes=inferred_axes,
             )
+            # Reconcile stale bundle protocol labels for primary-source-verified #1857 PMIDs.
+            if pmid is not None and pmid in _STALE_BUNDLE_PROTOCOL_CORRECTIONS_1857:
+                for ax, (stale_vals, corrected_val) in _STALE_BUNDLE_PROTOCOL_CORRECTIONS_1857[
+                    pmid
+                ].items():
+                    if proto.get(ax) in stale_vals:
+                        proto[ax] = corrected_val
             self.ms_proto_by_sid[raw_sid] = proto
             if pmid is not None:
                 for ax, val in proto.items():
@@ -2463,6 +2527,21 @@ class SampleRegistry:
             cell_line_val = _clean_str(rec.get("cell_line_name"))
             specific_tissue_val = _clean_str(rec.get("source_tissue"))
             coarse_organ_val = _clean_str(rec.get("canonical_organ"))
+            # Apply curated cell_line pmid_overrides when bundle left cell_line_name blank
+            # (e.g. PMID 28514659 721.221 soluble HLA transfectants misannotated as spleen, #1857).
+            pm_ov = pmid_overrides.get(pmid) if pmid is not None else None
+            if (
+                isinstance(pm_ov, Mapping)
+                and str(pm_ov.get("override") or "").strip().lower() == "cell_line"
+                and not cell_line_val
+            ):
+                ov_host = _clean_str(pm_ov.get("mono_allelic_host")) or _clean_str(
+                    pm_ov.get("cell_line_name")
+                )
+                if ov_host:
+                    cell_line_val = ov_host
+                    specific_tissue_val = ""
+                    coarse_organ_val = ""
             source_tissue_val = specific_tissue_val or coarse_organ_val
             disease_val = _clean_str(rec.get("disease"))
             sample_lbl_val = _clean_str(rec.get("sample_label"))
@@ -3979,6 +4058,13 @@ def _stream_bundle_mhc_ms(
                 pa.nulls(n, type=pa.float32()),
                 pa.nulls(n, type=pa.float32()),
                 pa.nulls(n, type=pa.float32()),
+                pa.nulls(n, type=pa.float32()),
+                pa.array([""] * n, type=pa.string()),
+                pa.array(["mhc_elution"] * n, type=pa.string()),
+                pa.array(["admitted"] * n, type=pa.string()),
+                pa.array([""] * n, type=pa.string()),
+                pa.array([""] * n, type=pa.string()),
+                pa.array([""] * n, type=pa.string()),
             ],
             schema=MS_PEPTIDES_SCHEMA,
         )
@@ -4497,6 +4583,13 @@ def _stream_bundle_other_assays(
                         pa.nulls(m, type=pa.float32()),
                         pa.nulls(m, type=pa.float32()),
                         pa.nulls(m, type=pa.float32()),
+                        pa.nulls(m, type=pa.float32()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array(["mhc_elution_negative"] * m, type=pa.string()),
+                        pa.array(["admitted"] * m, type=pa.string()),
+                        pa.array(["unobserved"] * m, type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
                     ],
                     schema=MS_PEPTIDES_SCHEMA,
                 )
@@ -4805,6 +4898,13 @@ def _stream_promoted_systemhc_atlas(
                 pa.nulls(m, type=pa.float32()),
                 pa.nulls(m, type=pa.float32()),
                 pa.nulls(m, type=pa.float32()),
+                pa.nulls(m, type=pa.float32()),
+                pa.array([""] * m, type=pa.string()),
+                pa.array(["hla_ligand_atlas_elution"] * m, type=pa.string()),
+                pa.array(["admitted"] * m, type=pa.string()),
+                pa.array(["msms_direct"] * m, type=pa.string()),
+                pa.array([""] * m, type=pa.string()),
+                pa.array([""] * m, type=pa.string()),
             ],
             schema=MS_PEPTIDES_SCHEMA,
         )
@@ -5076,6 +5176,13 @@ def _stream_bulk_proteomics_peptides(
                 pa.nulls(n, type=pa.float32()),
                 pa.nulls(n, type=pa.float32()),
                 pa.nulls(n, type=pa.float32()),
+                pa.nulls(n, type=pa.float32()),
+                pa.array([""] * n, type=pa.string()),
+                pa.array(["bulk_proteomics"] * n, type=pa.string()),
+                pa.array(["admitted"] * n, type=pa.string()),
+                pa.array(["msms_direct"] * n, type=pa.string()),
+                pa.array([""] * n, type=pa.string()),
+                pa.array([""] * n, type=pa.string()),
             ],
             schema=MS_PEPTIDES_SCHEMA,
         )
@@ -5093,18 +5200,35 @@ def _compute_primary_precursor_flags(
     n_psms: Sequence[int | None],
     charges: Sequence[int | None],
     obs_ids: Sequence[int],
+    *,
+    stable_keys: Sequence[str] | None = None,
+    protein_group_ids: Sequence[str] | None = None,
+    quantity_kinds: Sequence[str] | None = None,
 ) -> list[bool]:
-    """Deterministically mark exactly one primary precursor row per ``(sample_id, peptide_proforma)``."""
-    best: dict[tuple[int, str], tuple[tuple[int, float, int, int, int], int]] = {}
+    """Deterministically mark exactly one primary precursor row per analyte group (#1853, #1855).
+
+    Non-empty ``peptide_proforma`` rows group by ``(sample_id, "pf", peptide_proforma)``;
+    blank-peptide protein-group rows group separately by
+    ``(sample_id, "pg", protein_group_id, quantity_kind)``. Ties break deterministically
+    by ``stable_keys`` (upstream ``measurement_id`` / ``source_record_id``) when provided.
+    """
+    best: dict[tuple[int, str, str, str], tuple[tuple[int, float, int, int, str, int], int]] = {}
     for idx in range(len(sample_ids)):
-        key = (sample_ids[idx], proformas[idx])
+        pf = proformas[idx]
+        if pf:
+            key = (sample_ids[idx], "pf", pf, "")
+        else:
+            pg = protein_group_ids[idx] if protein_group_ids is not None else ""
+            qk = quantity_kinds[idx] if quantity_kinds is not None else ""
+            key = (sample_ids[idx], "pg", pg, qk)
         ival = intensities[idx]
         neg_int = -ival if ival is not None else float("inf")
         pval = n_psms[idx]
         neg_psm = -pval if pval is not None else 1
         cval_raw = charges[idx]
         cval = int(cval_raw) if cval_raw is not None else 999
-        rank = (0 if detected[idx] else 1, neg_int, neg_psm, cval, obs_ids[idx])
+        skey_tie = stable_keys[idx] if stable_keys is not None else ""
+        rank = (0 if detected[idx] else 1, neg_int, neg_psm, cval, skey_tie, obs_ids[idx])
         prev = best.get(key)
         if prev is None or rank < prev[0]:
             best[key] = (rank, idx)
@@ -5136,7 +5260,7 @@ def _stream_quantitative_ms(
     pf = pq.ParquetFile(qms_path)
     avail = set(pf.schema_arrow.names)
 
-    # Identify datasets that participate in APC or DIA-vs-DDA contrasts.
+    # Identify datasets that participate in APC, cross-pool, or DIA-vs-DDA contrasts.
     scan_cols = [
         c
         for c in ("dataset_id", "control_condition_id", "measured_pool", "acquisition_mode")
@@ -5157,6 +5281,154 @@ def _stream_quantitative_ms(
                 if (schemes & _DIA_ACQ_SCHEMES) and (schemes & {"dda", "dda_pasef"}):
                     contrast_datasets.add(str(ds))
     del scan_df
+
+    # Pass 1 (#1853, #1855): compute global order-independent primary precursor winners
+    # across ALL Parquet row groups and aggregate sample-level ms_id_evidence per sample_key.
+    p1_cols = [
+        c
+        for c in (
+            "dataset_id",
+            "sample_id",
+            "sample_label",
+            "condition_id",
+            "biological_replicate",
+            "technical_replicate",
+            "run_id",
+            "measured_pool",
+            "acquisition_mode",
+            "peptide",
+            "peptide_proforma",
+            "peptide_modifications_raw",
+            "peptide_modifications",
+            "parent_protein_raw",
+            "quantity_kind",
+            "measurement_id",
+            "source_record_id",
+            "value_status",
+            "quantitative_value",
+            "n_supporting_psms",
+            "precursor_charge",
+            "ms_id_evidence",
+            "quant_evidence_type",
+            "is_match_between_runs",
+            "is_imputed",
+        )
+        if c in avail
+    ]
+    total_qms_rows = int(pf.metadata.num_rows)
+    primary_winner_flags = bytearray(total_qms_rows)
+    sample_ev_sets: dict[str, set[str]] = defaultdict(set)
+    best_by_group: dict[bytes, tuple[tuple[int, float, int, int, str], int]] = {}
+    skey_to_int: dict[str, int] = {}
+    p1_ev_cache: dict[tuple[str, str, bool, bool, str], str] = {}
+    rg_offsets: list[int] = []
+    running_offset = 0
+    for rg in range(pf.num_row_groups):
+        rg_offsets.append(running_offset)
+        p1_df = pf.read_row_group(rg, columns=p1_cols).to_pandas()
+        p1_n = len(p1_df)
+        if p1_n == 0:
+            continue
+        p1_ds = _df_str_col(p1_df, "dataset_id")
+        p1_sids = _df_str_col(p1_df, "sample_id")
+        p1_slbls = _df_str_col(p1_df, "sample_label")
+        p1_cids = _df_str_col(p1_df, "condition_id")
+        p1_reps = _df_str_col(p1_df, "biological_replicate")
+        p1_treps = _df_str_col(p1_df, "technical_replicate")
+        p1_rids = _df_str_col(p1_df, "run_id")
+        p1_pools = _df_str_col(p1_df, "measured_pool")
+        p1_acqs = _df_str_col(p1_df, "acquisition_mode")
+        p1_peps = [p.strip().upper() for p in _df_str_col(p1_df, "peptide")]
+        p1_pf_ex = _df_str_col(p1_df, "peptide_proforma")
+        p1_mods = (
+            _df_str_col(p1_df, "peptide_modifications_raw")
+            if "peptide_modifications_raw" in p1_df.columns
+            else _df_str_col(p1_df, "peptide_modifications")
+        )
+        p1_parents = _df_str_col(p1_df, "parent_protein_raw")
+        p1_qkinds = _df_str_col(p1_df, "quantity_kind")
+        p1_mids = _df_str_col(p1_df, "measurement_id")
+        p1_srecs = _df_str_col(p1_df, "source_record_id")
+        p1_vstats = _df_str_col(p1_df, "value_status", "observed")
+        p1_vals = (
+            [_opt_float(v) for v in p1_df["quantitative_value"].tolist()]
+            if "quantitative_value" in p1_df.columns
+            else [None] * p1_n
+        )
+        p1_psms = (
+            [_opt_int(v) for v in p1_df["n_supporting_psms"].tolist()]
+            if "n_supporting_psms" in p1_df.columns
+            else [None] * p1_n
+        )
+        p1_chgs = (
+            [_parse_charge_int8(v) for v in p1_df["precursor_charge"].tolist()]
+            if "precursor_charge" in p1_df.columns
+            else [None] * p1_n
+        )
+        p1_evs = _df_str_col(p1_df, "ms_id_evidence")
+        p1_qevs = _df_str_col(p1_df, "quant_evidence_type")
+        p1_mbrs = (
+            p1_df["is_match_between_runs"].tolist()
+            if "is_match_between_runs" in p1_df.columns
+            else [None] * p1_n
+        )
+        p1_imps = p1_df["is_imputed"].tolist() if "is_imputed" in p1_df.columns else [None] * p1_n
+
+        for i in range(p1_n):
+            inj_tok = p1_rids[i] or (f"{p1_reps[i]}:{p1_treps[i]}" if p1_treps[i] else p1_reps[i])
+            skey = (
+                f"qms:{p1_ds[i]}:{p1_sids[i] or p1_slbls[i]}:{p1_cids[i]}:"
+                f"{inj_tok}:{p1_pools[i]}:{p1_acqs[i]}"
+            )
+            ekey = (p1_evs[i], p1_qevs[i], p1_mbrs[i] is True, p1_imps[i] is True, p1_vstats[i])
+            rev = p1_ev_cache.get(ekey)
+            if rev is None:
+                rev = normalize_ms_id_evidence(
+                    p1_evs[i],
+                    quant_ev=p1_qevs[i],
+                    is_mbr=p1_mbrs[i],
+                    is_imputed=p1_imps[i],
+                    value_status=p1_vstats[i],
+                )
+                p1_ev_cache[ekey] = rev
+            sample_ev_sets[skey].add(rev)
+
+            sid_int = skey_to_int.get(skey)
+            if sid_int is None:
+                sid_int = len(skey_to_int)
+                skey_to_int[skey] = sid_int
+
+            pf_str = _resolve_proforma_cached(
+                p1_peps[i], p1_mods[i], ptm_cache, existing_proforma=p1_pf_ex[i]
+            )
+            if pf_str:
+                g_tok = f"{sid_int}\x1fpf\x1f{pf_str}"
+            else:
+                g_tok = f"{sid_int}\x1fpg\x1f{p1_parents[i]}\x1f{p1_qkinds[i]}"
+            g_digest = hashlib.blake2b(g_tok.encode("utf-8"), digest_size=16).digest()
+
+            is_det = p1_vstats[i].strip().lower() == "observed"
+            ival = p1_vals[i]
+            neg_int = -ival if ival is not None else float("inf")
+            pval = p1_psms[i]
+            neg_psm = -pval if pval is not None else 1
+            cval_raw = p1_chgs[i]
+            cval = int(cval_raw) if cval_raw is not None else 999
+            stable_tie = p1_mids[i] or p1_srecs[i]
+            rank = (0 if is_det else 1, neg_int, neg_psm, cval, stable_tie)
+            prev = best_by_group.get(g_digest)
+            if prev is None or rank < prev[0]:
+                best_by_group[g_digest] = (rank, running_offset + i)
+        running_offset += p1_n
+        del p1_df
+
+    for _, win_gidx in best_by_group.values():
+        primary_winner_flags[win_gidx] = 1
+    del best_by_group, skey_to_int, p1_ev_cache
+    sample_agg_ev: dict[str, str] = {
+        sk: _aggregate_sample_ms_id_evidence(evs_s) for sk, evs_s in sample_ev_sets.items()
+    }
+    del sample_ev_sets
 
     try:
         qms_registry = load_quantitative_ms_registry()
@@ -5215,9 +5487,12 @@ def _stream_quantitative_ms(
         perts = _df_str_col(df, "perturbation_target")
         pmodes = _df_str_col(df, "perturbation_mode")
         qmeths = _df_str_col(df, "quantification_method")
+        qkinds = _df_str_col(df, "quantity_kind")
         qscales = _df_str_col(df, "quantity_scale")
         units = _df_str_col(df, "measurement_unit")
         vstats = _df_str_col(df, "value_status", "observed")
+        eligs = _df_str_col(df, "eligibility_status", "admitted")
+        parents_raw = _df_str_col(df, "parent_protein_raw")
         lod_bases = _df_str_col(df, "lod_basis")
         insts = _df_str_col(df, "instrument")
         acqs = _df_str_col(df, "acquisition_mode")
@@ -5265,9 +5540,20 @@ def _stream_quantitative_ms(
             if "identification_qvalue" in df.columns
             else [None] * n
         )
+        pep_errs = (
+            [_opt_float(v) for v in df["identification_pep"].tolist()]
+            if "identification_pep" in df.columns
+            else [None] * n
+        )
         rts = (
             [_opt_float(v) for v in df["retention_time_min"].tolist()]
             if "retention_time_min" in df.columns
+            else [None] * n
+        )
+        irts = [_opt_float(v) for v in df["irt"].tolist()] if "irt" in df.columns else [None] * n
+        irt_preds = (
+            [_opt_float(v) for v in df["irt_predicted"].tolist()]
+            if "irt_predicted" in df.columns
             else [None] * n
         )
         im_k0s = (
@@ -5646,7 +5932,7 @@ def _stream_quantitative_ms(
                     ms_prep_protocol=prep_p,
                     ms_search_mode=smode,
                     ms_rescoring_method=rescore,
-                    ms_id_evidence=row_id_ev,
+                    ms_id_evidence=sample_agg_ev.get(skey, row_id_ev),
                     assay_preparation=(
                         "purified" if q_is_synth else ("lysate" if is_bulk else "cellular")
                     ),
@@ -5675,6 +5961,24 @@ def _stream_quantitative_ms(
             else:
                 row_mhc = mids
 
+            raw_elig = eligs[i].strip() or "admitted"
+            parent_str = parents_raw[i].strip()
+            qkind_str = qkinds[i].strip()
+            if _is_biognosys_irt_protein(parent_str):
+                elig_val = "technical_standard_irt"
+            elif raw_elig == "admitted" and (
+                pool.endswith("_differential_contrast") or qkind_str == "log2_fold_change"
+            ):
+                elig_val = "differential_summary"
+            else:
+                elig_val = raw_elig
+            is_contam = (
+                elig_val.lower() in _CONTAMINANT_ELIGIBILITY_STATUSES
+                or _is_biognosys_irt_protein(parent_str)
+            )
+            pg_id = parent_str if not pep else ""
+            is_prim = bool(primary_winner_flags[rg_offsets[rg] + i])
+
             b["obs_id"].append(oid)
             b["sample_id"].append(sid)
             b["peptide"].append(pep)
@@ -5682,11 +5986,14 @@ def _stream_quantitative_ms(
             b["mhc_ids"].append(row_mhc)
             b["source_record_id"].append(srec_ids[i] or mids_rec[i] or f"qms:{oid}")
             b["training_set_overlap"].append(ov_flags[i])
+            b["is_primary_precursor"].append(is_prim)
             b["detected"].append(is_det)
+            b["is_potential_contaminant"].append(is_contam)
             b["ms_id_evidence"].append(row_id_ev)
             b["ms_confidence_tier"].append(fdrs[i])
             b["n_psms"].append(psms[i])
             b["qvalue"].append(qvals[i])
+            b["pep"].append(pep_errs[i])
             b["intensity"].append(vals[i])
             b["intensity_unit"].append(units[i])
             b["is_below_lod"].append(is_blod)
@@ -5694,7 +6001,15 @@ def _stream_quantitative_ms(
             b["lod_basis"].append(lod_bases[i])
             b["precursor_charge"].append(charges[i])
             b["retention_time_min"].append(rts[i])
+            b["irt"].append(irts[i])
+            b["irt_predicted"].append(irt_preds[i])
             b["ion_mobility_inv_k0"].append(im_k0s[i])
+            b["source_measurement_id"].append(mids_rec[i])
+            b["measured_pool"].append(pool)
+            b["eligibility_status"].append(elig_val)
+            b["quant_evidence_type"].append(qevs[i])
+            b["quantity_kind"].append(qkind_str)
+            b["protein_group_id"].append(pg_id)
 
             if not is_bulk:
                 samples.record_mhc_ms_obs(
@@ -5732,6 +6047,9 @@ def _stream_quantitative_ms(
                         value_status=vstats[i],
                         log2_fc_vs_control=log2_fcs[i],
                         q_value=adj_ps[i],
+                        protein_group_id=pg_id,
+                        quantity_kind=qkind_str,
+                        stable_key=mids_rec[i] or srec_ids[i],
                     )
                 )
 
@@ -5740,15 +6058,6 @@ def _stream_quantitative_ms(
             bn = len(b["obs_id"])
             if bn == 0:
                 continue
-            primary_flags = _compute_primary_precursor_flags(
-                b["sample_id"],
-                b["peptide_proforma"],
-                b["detected"],
-                b["intensity"],
-                b["n_psms"],
-                b["precursor_charge"],
-                b["obs_id"],
-            )
             tbl = pa.Table.from_arrays(
                 [
                     pa.array(b["obs_id"], type=pa.int64()),
@@ -5759,15 +6068,15 @@ def _stream_quantitative_ms(
                     pa.array(b["mhc_ids"], type=pa.list_(pa.int32())),
                     pa.array(b["source_record_id"], type=pa.string()),
                     pa.array(b["training_set_overlap"], type=pa.list_(pa.string())),
-                    pa.array(primary_flags, type=pa.bool_()),
+                    pa.array(b["is_primary_precursor"], type=pa.bool_()),
                     pa.array(b["detected"], type=pa.bool_()),
                     pa.array([False] * bn, type=pa.bool_()),
-                    pa.array([False] * bn, type=pa.bool_()),
+                    pa.array(b["is_potential_contaminant"], type=pa.bool_()),
                     pa.array(b["ms_id_evidence"], type=pa.string()),
                     pa.array(b["ms_confidence_tier"], type=pa.string()),
                     pa.array(b["n_psms"], type=pa.int32()),
                     pa.array(b["qvalue"], type=pa.float32()),
-                    pa.nulls(bn, type=pa.float32()),
+                    pa.array(b["pep"], type=pa.float32()),
                     pa.nulls(bn, type=pa.int16()),
                     pa.nulls(bn, type=pa.int16()),
                     pa.array(b["intensity"], type=pa.float64()),
@@ -5777,9 +6086,16 @@ def _stream_quantitative_ms(
                     pa.array(b["lod_basis"], type=pa.string()),
                     pa.array(b["precursor_charge"], type=pa.int8()),
                     pa.array(b["retention_time_min"], type=pa.float32()),
-                    pa.nulls(bn, type=pa.float32()),
+                    pa.array(b["irt"], type=pa.float32()),
+                    pa.array(b["irt_predicted"], type=pa.float32()),
                     pa.array(b["ion_mobility_inv_k0"], type=pa.float32()),
                     pa.nulls(bn, type=pa.float32()),
+                    pa.array(b["source_measurement_id"], type=pa.string()),
+                    pa.array(b["measured_pool"], type=pa.string()),
+                    pa.array(b["eligibility_status"], type=pa.string()),
+                    pa.array(b["quant_evidence_type"], type=pa.string()),
+                    pa.array(b["quantity_kind"], type=pa.string()),
+                    pa.array(b["protein_group_id"], type=pa.string()),
                 ],
                 schema=MS_PEPTIDES_SCHEMA,
             )
@@ -7156,7 +7472,66 @@ def _stream_processing_assays(
                 sp_apc = _normalize_species_str(orgs[i])
                 sp_mhc = "" if is_synth else _normalize_species_str(msps[i] or orgs[i])
                 sp_ant = _normalize_species_str(sorgs[i] or orgs[i])
-                sch = normalize_ms_acquisition_scheme(acqs[i])
+                acq_low = acqs[i].strip().lower()
+                am_low = amethods[i].strip().lower()
+                inst_low = insts[i].strip().lower()
+                is_non_ms_ep = acq_low == "non_ms" or any(
+                    tok in am_low
+                    for tok in (
+                        "flow_cytometry",
+                        "fluorescence",
+                        "radiometric",
+                        "spr",
+                        "bli",
+                        "itc",
+                        "elisa",
+                        "thermal_shift",
+                        "dsf",
+                    )
+                )
+                is_maldi_ep = (not is_non_ms_ep) and ("maldi" in am_low or "maldi" in inst_low)
+                is_lc_ms_ep = (
+                    (not is_non_ms_ep)
+                    and (not is_maldi_ep)
+                    and (
+                        is_synth
+                        or "lc_ms" in am_low
+                        or "lc-ms" in am_low
+                        or "mass_spec" in am_low
+                        or any(
+                            tok in inst_low
+                            for tok in (
+                                "orbitrap",
+                                "q exactive",
+                                "fusion",
+                                "lumos",
+                                "eclipse",
+                                "exploris",
+                                "astral",
+                                "timstof",
+                                "tripletof",
+                                "zenotof",
+                                "velos",
+                                "ltq",
+                                "synapt",
+                                "impact",
+                                "q-tof",
+                                "qtof",
+                                "xevo",
+                                "agilent",
+                            )
+                        )
+                        or acq_low in {"dda", "dia", "prm", "mrm", "srm", "dda_pasef", "dia_pasef"}
+                    )
+                )
+                is_ms_ep = is_maldi_ep or is_lc_ms_ep
+                sch = normalize_ms_acquisition_scheme(acqs[i]) if is_ms_ep else ""
+                if is_maldi_ep:
+                    det_str = "maldi_ms"
+                elif is_lc_ms_ep:
+                    det_str = "lc_ms_ms"
+                else:
+                    det_str = amethods[i] or ("unknown" if sample_prep == "unknown" else "")
                 sid = samples.get_or_add(
                     skey,
                     study_id=f"pmid:{pm}" if pm is not None else f"proc:{ds}",
@@ -7179,26 +7554,30 @@ def _stream_processing_assays(
                     ms_scope="synthetic_library" if is_synth else "",
                     ms_reduction_reagent="unknown" if is_synth else "",
                     ms_alkylation_timing="unknown" if is_synth else "",
-                    ms_acquisition_scheme=sch if (insts[i] or acqs[i] or is_synth) else "",
-                    ms_analyzer_family=normalize_ms_analyzer_family(insts[i]) if insts[i] else "",
+                    ms_acquisition_scheme=sch
+                    if (is_ms_ep and (insts[i] or acqs[i] or is_synth))
+                    else "",
+                    ms_analyzer_family=normalize_ms_analyzer_family(insts[i])
+                    if (is_ms_ep and insts[i])
+                    else "",
                     ms_ion_mobility=normalize_ms_ion_mobility("", insts[i], acqs[i])
-                    if insts[i]
+                    if (is_ms_ep and insts[i])
                     else "",
                     ms_prep_protocol=normalize_ms_prep_protocol(preps[i], pw)
-                    if (preps[i] or is_synth)
+                    if (is_ms_ep and (preps[i] or is_synth))
                     else "",
-                    ms_search_mode=normalize_ms_search_mode("", ses[i], sch) if ses[i] else "",
-                    ms_rescoring_method=normalize_ms_rescoring_method(ses[i]) if ses[i] else "",
+                    ms_search_mode=normalize_ms_search_mode("", ses[i], sch)
+                    if (is_ms_ep and ses[i])
+                    else "",
+                    ms_rescoring_method=normalize_ms_rescoring_method(ses[i])
+                    if (is_ms_ep and ses[i])
+                    else "",
                     ms_id_evidence=normalize_ms_id_evidence(evs[i], value_status=vstats[i])
-                    if evs[i]
+                    if (is_ms_ep and evs[i])
                     else "",
                     assay_preparation=sample_prep,
                     assay_mechanism=amethods[i] or ("unknown" if sample_prep == "unknown" else pw),
-                    assay_detector=(
-                        "lc_ms_ms"
-                        if (insts[i] or is_synth)
-                        else (amethods[i] or ("unknown" if sample_prep == "unknown" else ""))
-                    ),
+                    assay_detector=det_str,
                     delivery_mode=sample_deliv,
                     temperature_c=temps[i],
                     ph=phs[i],
@@ -7473,6 +7852,13 @@ def _stream_processing_assays(
                         pa.nulls(m, type=pa.float32()),
                         pa.nulls(m, type=pa.float32()),
                         pa.nulls(m, type=pa.float32()),
+                        pa.nulls(m, type=pa.float32()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array(["processing_assay_synthetic_ms"] * m, type=pa.string()),
+                        pa.array(["admitted"] * m, type=pa.string()),
+                        pa.array(["msms_direct"] * m, type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
                     ],
                     schema=MS_PEPTIDES_SCHEMA,
                 )
@@ -9109,7 +9495,7 @@ def _build_v2_paired_comparisons(
             pmhc_rows.append(rec)
 
     def _prefer_contrast_row(cand: _QmsContrastRow, cur: _QmsContrastRow) -> bool:
-        """Deterministic precursor disambiguation: prefer finite observed, unmodified, higher value (#1852)."""
+        """Deterministic precursor disambiguation: prefer finite observed, unmodified, higher value (#1852, #1855)."""
         cand_obs = cand.value is not None and math.isfinite(cand.value)
         cur_obs = cur.value is not None and math.isfinite(cur.value)
         if cand_obs != cur_obs:
@@ -9126,33 +9512,70 @@ def _build_v2_paired_comparisons(
             and cand.value != cur.value
         ):
             return cand.value > cur.value
+        if cand.stable_key and cur.stable_key and cand.stable_key != cur.stable_key:
+            return cand.stable_key < cur.stable_key
         return cand.obs_id < cur.obs_id
+
+    def _qms_analyte_key(r: _QmsContrastRow) -> tuple[str, str] | None:
+        """Canonical analyte identity preventing blank-peptide protein-group collisions (#1853)."""
+        if r.peptide:
+            return ("peptide", r.peptide)
+        if r.protein_group_id:
+            return ("protein_group", r.protein_group_id)
+        return None
 
     # 1. Quantitative MS APC perturbations, scoped cross-pool elution/compartment pairs & DIA-vs-DDA pairs.
     for ds_str, rows in sorted(qms_by_ds.items()):
-        ctrl_exact: dict[tuple[str, str, str, str, str], int] = {}
-        ctrl_fb: dict[tuple[str, str, str, str], int] = {}
+        # Key controls by canonical analyte + measurement kind + scale + unit (#1853).
+        # Value -1 marks an ambiguous multi-row protein-group control that must not be paired.
+        ctrl_exact: dict[tuple[str, str, str, tuple[str, str], str, str, str, str], int] = {}
+        ctrl_fb: dict[tuple[str, str, str, tuple[str, str], str, str, str], int] = {}
         # Scoped cross-pool control index keyed by verified (contrast_group_id, acquisition_mode,
         # condition_id, peptide, biological_replicate) — strictly excludes bulk proteome pools (#1852).
         xpool_exact: dict[tuple[str, str, str, str, str], int] = {}
         xpool_norep: dict[tuple[str, str, str, str], int] = {}
         for idx, r in enumerate(rows):
-            k_fb = (r.measured_pool, r.acquisition_mode, r.condition_id, r.peptide)
+            akey = _qms_analyte_key(r)
+            if akey is None:
+                continue
+            is_pg_row = akey[0] == "protein_group"
+            k_fb = (
+                r.measured_pool,
+                r.acquisition_mode,
+                r.condition_id,
+                akey,
+                r.quantity_kind,
+                r.quantity_scale,
+                r.unit,
+            )
             k_ex = (*k_fb, r.biological_replicate)
-            if k_ex not in ctrl_exact or _prefer_contrast_row(r, rows[ctrl_exact[k_ex]]):
-                ctrl_exact[k_ex] = idx
-            if k_fb not in ctrl_fb or _prefer_contrast_row(r, rows[ctrl_fb[k_fb]]):
-                ctrl_fb[k_fb] = idx
-            if r.contrast_group_id and "bulk" not in r.measured_pool.lower():
-                xk_base = (r.contrast_group_id, r.acquisition_mode, r.condition_id, r.peptide)
-                xk_ex = (*xk_base, r.biological_replicate)
-                if xk_ex not in xpool_exact or _prefer_contrast_row(r, rows[xpool_exact[xk_ex]]):
-                    xpool_exact[xk_ex] = idx
-                if not r.biological_replicate and (
-                    xk_base not in xpool_norep
-                    or _prefer_contrast_row(r, rows[xpool_norep[xk_base]])
-                ):
-                    xpool_norep[xk_base] = idx
+            if is_pg_row:
+                # Refuse ambiguous protein-group controls when multiple rows collide on the same key (#1853).
+                if k_ex not in ctrl_exact:
+                    ctrl_exact[k_ex] = idx
+                else:
+                    ctrl_exact[k_ex] = -1
+                if k_fb not in ctrl_fb:
+                    ctrl_fb[k_fb] = idx
+                else:
+                    ctrl_fb[k_fb] = -1
+            else:
+                if k_ex not in ctrl_exact or _prefer_contrast_row(r, rows[ctrl_exact[k_ex]]):
+                    ctrl_exact[k_ex] = idx
+                if k_fb not in ctrl_fb or _prefer_contrast_row(r, rows[ctrl_fb[k_fb]]):
+                    ctrl_fb[k_fb] = idx
+                if r.contrast_group_id and "bulk" not in r.measured_pool.lower():
+                    xk_base = (r.contrast_group_id, r.acquisition_mode, r.condition_id, r.peptide)
+                    xk_ex = (*xk_base, r.biological_replicate)
+                    if xk_ex not in xpool_exact or _prefer_contrast_row(
+                        r, rows[xpool_exact[xk_ex]]
+                    ):
+                        xpool_exact[xk_ex] = idx
+                    if not r.biological_replicate and (
+                        xk_base not in xpool_norep
+                        or _prefer_contrast_row(r, rows[xpool_norep[xk_base]])
+                    ):
+                        xpool_norep[xk_base] = idx
 
         # Collect cross-pool descriptive pairs per (sample_id_a, sample_id_b) so global
         # yield offsets between elution protocols/compartments are median-centered (#1852).
@@ -9164,13 +9587,44 @@ def _build_v2_paired_comparisons(
             ccid = r.control_condition_id
             if not ccid or ccid == r.condition_id:
                 continue
-            j = ctrl_exact.get(
-                (r.measured_pool, r.acquisition_mode, ccid, r.peptide, r.biological_replicate)
+            akey = _qms_analyte_key(r)
+            if akey is None:
+                continue
+            is_pg_row = akey[0] == "protein_group"
+            base_lookup = (
+                r.measured_pool,
+                r.acquisition_mode,
+                ccid,
+                akey,
+                r.quantity_kind,
+                r.quantity_scale,
+                r.unit,
             )
+            j = ctrl_exact.get((*base_lookup, r.biological_replicate))
+            if j == -1:
+                continue
             if j is None:
-                j = ctrl_fb.get((r.measured_pool, r.acquisition_mode, ccid, r.peptide))
+                fb_j = ctrl_fb.get(base_lookup)
+                # For protein-group rows with an explicit biological replicate, refuse
+                # ambiguous or cross-replicate fallback unless a single unambiguous control exists.
+                if (
+                    fb_j is not None
+                    and fb_j != -1
+                    and (
+                        (not is_pg_row)
+                        or (not r.biological_replicate)
+                        or (not rows[fb_j].biological_replicate)
+                    )
+                ):
+                    j = fb_j
             if j is not None:
                 rb = rows[j]
+                if (
+                    rb.quantity_kind != r.quantity_kind
+                    or rb.quantity_scale != r.quantity_scale
+                    or rb.unit != r.unit
+                ):
+                    continue
                 va, vb = r.value, rb.value
                 dval, dunit, censor_status, target_fc = _compute_contrast_censoring(
                     va,
@@ -9193,6 +9647,8 @@ def _build_v2_paired_comparisons(
                 cols["obs_id_b"].append(rb.obs_id)
                 cols["peptide"].append(r.peptide)
                 cols["peptide_proforma"].append(r.peptide_proforma)
+                cols["protein_group_id"].append(r.protein_group_id if is_pg_row else "")
+                cols["quantity_kind"].append(r.quantity_kind)
                 cols["mhc_ids"].append(r.mhc_ids or rb.mhc_ids)
                 cols["perturbation_target"].append(pert)
                 cols["condition_a"].append(r.condition_id)
@@ -9210,7 +9666,7 @@ def _build_v2_paired_comparisons(
             # Explicitly scoped cross-pool elution/compartment pairing (#1852): requires
             # matching contrast_group_id, acquisition_mode, replicate/donor identity (never
             # crossing donors), non-bulk pools, and compatible quantitative scale + unit.
-            if not r.contrast_group_id or "bulk" in r.measured_pool.lower():
+            if is_pg_row or not r.contrast_group_id or "bulk" in r.measured_pool.lower():
                 continue
             xj = xpool_exact.get(
                 (r.contrast_group_id, r.acquisition_mode, ccid, r.peptide, r.biological_replicate)
@@ -9279,6 +9735,8 @@ def _build_v2_paired_comparisons(
                 cols["obs_id_b"].append(rb.obs_id)
                 cols["peptide"].append(p)
                 cols["peptide_proforma"].append(ra.peptide_proforma)
+                cols["protein_group_id"].append("")
+                cols["quantity_kind"].append(ra.quantity_kind)
                 cols["mhc_ids"].append(ra.mhc_ids or rb.mhc_ids)
                 cols["perturbation_target"].append(
                     f"cross_pool:{ra.measured_pool}_vs_{rb.measured_pool}"
@@ -9366,6 +9824,8 @@ def _build_v2_paired_comparisons(
                 cols["obs_id_b"].append(rb.obs_id)
                 cols["peptide"].append(p)
                 cols["peptide_proforma"].append(ra.peptide_proforma)
+                cols["protein_group_id"].append("")
+                cols["quantity_kind"].append(ra.quantity_kind)
                 cols["mhc_ids"].append(ra.mhc_ids or rb.mhc_ids)
                 cols["perturbation_target"].append("acquisition_dia_vs_dda")
                 cols["condition_a"].append(ra.condition_id or f"{slbl}_dia")
@@ -9416,6 +9876,8 @@ def _build_v2_paired_comparisons(
             cols["obs_id_b"].append(rb.obs_id)
             cols["peptide"].append(r.peptide)
             cols["peptide_proforma"].append(r.peptide_proforma)
+            cols["protein_group_id"].append("")
+            cols["quantity_kind"].append(r.endpoint)
             cols["mhc_ids"].append(r.mhc_ids or rb.mhc_ids)
             cols["perturbation_target"].append(pert)
             cols["condition_a"].append(r.arm_id)
@@ -9512,6 +9974,8 @@ def _build_v2_paired_comparisons(
                 cols["obs_id_b"].append(rb.obs_id)
                 cols["peptide"].append(ra.peptide)
                 cols["peptide_proforma"].append(ra.peptide_proforma)
+                cols["protein_group_id"].append("")
+                cols["quantity_kind"].append(ra.endpoint)
                 cols["mhc_ids"].append(ra.mhc_ids)
                 cols["perturbation_target"].append("HLA-DM")
                 cols["condition_a"].append(ra.condition_label)

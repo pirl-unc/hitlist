@@ -110,6 +110,7 @@ QUANT_EVIDENCE_TYPE_VALUES: frozenset[str] = frozenset(
         "msms_direct",
         "mbr_transfer",
         "dia_library_match",
+        "dia_direct_fragment",
         "targeted_transition",
         "imputed",
         "unobserved",
@@ -323,7 +324,10 @@ QUANTITATIVE_MS_COLUMNS: tuple[str, ...] = (
     "is_match_between_runs",
     "n_supporting_psms",
     "identification_qvalue",
+    "identification_pep",
     "retention_time_min",
+    "irt",
+    "irt_predicted",
     "ion_mobility_inv_k0",
     # Sample-level MS acquisition covariates & #1183 deconvolution contract (#1272, #1183)
     "fragmentation",
@@ -348,7 +352,10 @@ _FLOAT_COLUMNS: frozenset[str] = frozenset(
         "log2_fc_vs_control",
         "adj_pvalue",
         "identification_qvalue",
+        "identification_pep",
         "retention_time_min",
+        "irt",
+        "irt_predicted",
         "ion_mobility_inv_k0",
     }
 )
@@ -855,6 +862,14 @@ def validate_quantitative_ms_frame(df: pd.DataFrame) -> None:
         raise ValueError(
             f"{int(bad_qval.sum())} row(s) have out-of-range identification_qvalue outside [0, 1]"
         )
+
+    if "identification_pep" in df.columns:
+        pep_s = pd.to_numeric(df["identification_pep"], errors="coerce")
+        bad_pep = pep_s.notna() & ((pep_s < 0.0) | (pep_s > 1.0))
+        if bad_pep.any():
+            raise ValueError(
+                f"{int(bad_pep.sum())} row(s) have out-of-range identification_pep outside [0, 1]"
+            )
 
     rt_s = pd.to_numeric(df["retention_time_min"], errors="coerce")
     bad_rt = rt_s.notna() & (rt_s < 0.0)
@@ -3060,7 +3075,14 @@ def normalize_hap1_quantitative_package(package_dir: str | Path) -> pd.DataFrame
                 "normalization_method": str(c_info.get("normalization_policy") or ""),
                 "lod_value": lod_v,
                 "lloq_value": lloq_v,
-                "eligibility_status": str(row.get("eligibility_status") or ""),
+                "eligibility_status": (
+                    "technical_standard_irt"
+                    if (
+                        "biognosys" in str(row.get("parent_label_raw") or "").lower()
+                        or "irt-kit" in str(row.get("parent_label_raw") or "").lower()
+                    )
+                    else str(row.get("eligibility_status") or "")
+                ),
                 "source_conflict_note": "",
             }
         )
@@ -5021,21 +5043,42 @@ def parse_a375_2025_erap1_workbook(mmc2_xlsx: str | Path) -> pd.DataFrame:
                 parent = str(_cell(row, "PG.ProteinGroups") or "").strip()
                 fname = str(_cell(row, "R.FileName") or "").strip()
                 rep_str = _opt_int_str(_cell(row, "R.Replicate"))
+                # PMC12136889 Experimental Design (#1228): each report/arm has 2 biological stems
+                # (e.g. 15467 & 15468) each injected in 3 technical repeats (_1, _2, _3).
+                if "_" in fname:
+                    stem_tok, tech_tok = fname.rsplit("_", 1)
+                    bio_rep = f"report_{report_num}_{stem_tok}" if stem_tok else rep_str
+                    tech_rep = f"tech_{tech_tok}" if tech_tok else f"report_{report_num}"
+                else:
+                    bio_rep = rep_str
+                    tech_rep = f"report_{report_num}"
                 chg_str = _opt_int_str(_cell(row, "FG.Charge"))
                 is_imputed = str(_cell(row, "EG.IsImputed")).strip().lower() in {
                     "true",
                     "1",
                     "yes",
                 }
+                # Recover Spectronaut EG.Qvalue, EG.ApexRT (minutes), EG.iRTEmpirical, EG.iRTPredicted (#1856)
+                eg_qval, _, _, _, _ = parse_quantitative_cell(_cell(row, "EG.Qvalue"))
+                if not math.isnan(eg_qval):
+                    eg_qval = min(max(eg_qval, 0.0), 1.0)
+                eg_rt, _, _, _, _ = parse_quantitative_cell(_cell(row, "EG.ApexRT"))
+                if not math.isnan(eg_rt) and eg_rt < 0.0:
+                    eg_rt = math.nan
+                eg_irt_emp, _, _, _, _ = parse_quantitative_cell(_cell(row, "EG.iRTEmpirical"))
+                eg_irt_pred, _, _, _, _ = parse_quantitative_cell(_cell(row, "EG.iRTPredicted"))
                 q_val, q_raw, v_status, lod_v, lloq_v = parse_quantitative_cell(
                     _cell(row, "FG.Quantity")
                 )
                 if is_imputed:
                     elig = "imputed_value"
+                    q_ev_type = "imputed"
                 elif v_status in {"observed", "zero_reported"}:
                     elig = "admitted"
+                    q_ev_type = "dia_direct_fragment"
                 else:
                     elig = "retained_non_observed"
+                    q_ev_type = "unobserved"
                 sid = f"a375_2025:r{report_num}:{cond_raw}:{fname}"
                 mid = _deterministic_measurement_id(
                     "a375_2025_erap1_ko_inh",
@@ -5055,8 +5098,8 @@ def parse_a375_2025_erap1_workbook(mmc2_xlsx: str | Path) -> pd.DataFrame:
                         "sample_label": f"{cond_lbl} Report {report_num} ({fname})",
                         "condition_id": cond_id,
                         "control_condition_id": ctrl_id,
-                        "biological_replicate": rep_str,
-                        "technical_replicate": f"report_{report_num}",
+                        "biological_replicate": bio_rep,
+                        "technical_replicate": tech_rep,
                         "run_id": fname,
                         "organism_name": "Homo sapiens",
                         "mhc_class": "I",
@@ -5078,7 +5121,15 @@ def parse_a375_2025_erap1_workbook(mmc2_xlsx: str | Path) -> pd.DataFrame:
                         "lloq_value": lloq_v,
                         "eligibility_status": elig,
                         "source_conflict_note": conflict_note,
+                        "quantification_level": "precursor",
+                        "is_imputed": is_imputed,
+                        "is_match_between_runs": False,
+                        "identification_qvalue": eg_qval,
+                        "retention_time_min": eg_rt,
+                        "irt": eg_irt_emp,
+                        "irt_predicted": eg_irt_pred,
                         "ms_id_evidence": "msms",
+                        "quant_evidence_type": q_ev_type,
                     }
                 )
 
@@ -5164,13 +5215,14 @@ def parse_a375_2025_erap1_workbook(mmc2_xlsx: str | Path) -> pd.DataFrame:
                         "normalization_method": "Spectronaut_MaxLFQ_contrast",
                         "lod_value": lod_v,
                         "lloq_value": lloq_v,
-                        "eligibility_status": "admitted"
+                        "eligibility_status": "differential_summary"
                         if v_status in {"observed", "zero_reported"}
                         else "retained_non_observed",
                         "source_conflict_note": conflict_note,
                         "log2_fc_vs_control": q_val,
                         "adj_pvalue": q_pval,
-                        "ms_id_evidence": "msms",
+                        "ms_id_evidence": "unreported",
+                        "quant_evidence_type": "unknown",
                     }
                 )
     finally:
@@ -7909,11 +7961,19 @@ def parse_hap1_supplement_tables(source_dir: str | Path) -> pd.DataFrame:
                     if mem == "mmc6.csv":
                         pool = "hla_class_i_elution"
                         q_kind, q_unit, q_scale = "intensity", "arbitrary_intensity", "normalized"
-                        elig = "deferred_endpoint_recipe"
+                        elig = (
+                            "technical_standard_irt"
+                            if ("biognosys" in parent.lower() or "irt-kit" in parent.lower())
+                            else "deferred_endpoint_recipe"
+                        )
                     elif mem == "mmc7.csv":
                         pool = "hla_class_i_elution_noncanonical"
                         q_kind, q_unit, q_scale = "intensity", "arbitrary_intensity", "normalized"
-                        elig = "deferred_noncanonical_replay"
+                        elig = (
+                            "technical_standard_irt"
+                            if ("biognosys" in parent.lower() or "irt-kit" in parent.lower())
+                            else "deferred_noncanonical_replay"
+                        )
                     else:
                         pool = "matched_bulk_proteomics"
                         if suffix == "intensity":
@@ -8115,11 +8175,8 @@ def parse_meurer_2021_dp_dm_supplements(source_dir: str | Path) -> pd.DataFrame:
         bioreps = labels.str.rsplit("_", n=1).str[-1]
         psms = pd.to_numeric(df["n_supporting_psms"], errors="coerce").astype("Int64")
         vals = psms.astype("float64")
-        qvals = (
-            pd.to_numeric(df["native_target_fpr_high"], errors="coerce").astype("float64")
-            if "native_target_fpr_high" in df.columns
-            else pd.Series(np.nan, index=df.index, dtype="float64")
-        )
+        # #1196: native_target_fpr_high is a configured fixed study cutoff (0.01),
+        # NOT a per-observation identification q-value; study cutoff lives in fdr_tier.
         acqs = (
             df["source_acquisitions"].astype("string").fillna("")
             if "source_acquisitions" in df.columns
@@ -8179,7 +8236,6 @@ def parse_meurer_2021_dp_dm_supplements(source_dir: str | Path) -> pd.DataFrame:
                     "is_imputed": pd.Series(False, index=df.index, dtype="boolean"),
                     "is_match_between_runs": pd.Series(False, index=df.index, dtype="boolean"),
                     "n_supporting_psms": psms,
-                    "identification_qvalue": qvals,
                 }
             )
         )
@@ -10150,7 +10206,7 @@ def parse_bassani_sternberg_2016_melanoma_workbook(source_dir: str | Path) -> pd
     Reads Nature Communications 2016 Supplementary Data 2 (``ncomms13404-s3.xlsx``)
     across all 25 melanoma HLA-I columns and 21 sequential HLA-II columns,
     preserving per-patient sample labels, verbatim MaxQuant modifications, PEP
-    (``identification_qvalue``), verified Supplementary Table 2 genotypes, and
+    (``identification_pep``), verified Supplementary Table 2 genotypes, and
     1-based Excel row locators without emitting missing cells as zeros.
     """
     src = Path(source_dir)
@@ -10290,7 +10346,7 @@ def parse_bassani_sternberg_2016_melanoma_workbook(source_dir: str | Path) -> pd
                     "quantification_level": "peptidoform",
                     "is_imputed": pd.Series([False] * n_k, dtype="boolean"),
                     "is_match_between_runs": pd.Series([pd.NA] * n_k, dtype="boolean"),
-                    "identification_qvalue": k_pep_prob,
+                    "identification_pep": k_pep_prob,
                 }
             )
         )
@@ -10569,7 +10625,7 @@ def parse_pearson_2016_bs2017_s2_zip(source_dir: str | Path) -> pd.DataFrame:
                     "quantification_level": "peptide",
                     "is_imputed": pd.Series([False] * n_k, dtype="boolean"),
                     "is_match_between_runs": pd.Series([pd.NA] * n_k, dtype="boolean"),
-                    "identification_qvalue": k_pep_prob,
+                    "identification_pep": k_pep_prob,
                 }
             )
         )
@@ -10695,7 +10751,7 @@ def parse_bassani_sternberg_2017_s1_zip(source_dir: str | Path) -> pd.DataFrame:
                     "quantification_level": "peptide",
                     "is_imputed": pd.Series([False] * n_k, dtype="boolean"),
                     "is_match_between_runs": pd.Series([pd.NA] * n_k, dtype="boolean"),
-                    "identification_qvalue": k_pep_prob,
+                    "identification_pep": k_pep_prob,
                 }
             )
         )
@@ -11321,7 +11377,7 @@ def parse_wahle_2023_imbas_diapasef(source_dir: str | Path) -> pd.DataFrame:
                                     False, index=agg.index, dtype="boolean"
                                 ),
                                 "n_supporting_psms": agg["n_psms"].astype("Int64"),
-                                "identification_qvalue": agg["pep_err"],
+                                "identification_pep": agg["pep_err"],
                                 "retention_time_min": agg["rt_min"],
                                 "ion_mobility_inv_k0": agg["im_v"],
                                 "quant_metric": "ms1_intensity",

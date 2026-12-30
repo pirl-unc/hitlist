@@ -1184,7 +1184,6 @@ pmids:
     source: europepmc_xml:PMC5436232
   28514659:
     instrument: TripleTOF 5600
-    acquisition_mode: DIA
     prep_protocol: acid_elution_ip
     ip_antibody: W6/32
     source: europepmc_xml:PMC5510751
@@ -1438,7 +1437,7 @@ pmids:
   29493099:
     instrument: Orbitrap Fusion Lumos;LTQ Orbitrap Elite
     fragmentation: EThcD;HCD;ETD
-    acquisition_mode: DIA
+    acquisition_mode: DDA
     prep_protocol: acid_elution_ip
     ip_antibody: W6/32
     search_engine: Proteome Discoverer;SEQUEST
@@ -3666,7 +3665,8 @@ pmids:
     fdr_level: "peptide"
   40466865:
     instrument: Q Exactive
-    acquisition_mode: DIA
+    fragmentation: HCD
+    acquisition_mode: DDA
     prep_protocol: acid_elution_ip
     ip_antibody: W6/32
     search_engine: MaxQuant;Andromeda
@@ -3677,13 +3677,16 @@ pmids:
     fdr: "1%"
     fdr_level: "psm"
   40498839:
-    instrument: Q Exactive HF
+    instrument: Orbitrap Eclipse
+    fragmentation: HCD
     acquisition_mode: DIA
     prep_protocol: acid_elution_ip
     ip_antibody: W6/32;HB-95
     search_engine: Spectronaut
-    search_mode: database_search
+    search_mode: spectral_library
     search_modifications: M:Oxidation
+    fdr: "1%"
+    fdr_level: "peptide"
     proteomics_accessions: PXD058478
     search_database_scope: canonical_reference
     genomics_accessions: PRJEB76298

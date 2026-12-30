@@ -907,6 +907,8 @@ def normalize_assay_detector(raw: str) -> str:
         return low
     if low in {"unspecified", "unknown", "na", "n/a"}:
         return "unknown"
+    if "maldi" in low:
+        return "maldi_ms"
     if "lc_ms" in low or "mass_spec" in low or "erap1_trimming" in low or "erap1_peptide" in low:
         return "lc_ms_ms"
     if "dextramer_umi" in low or "barcoded" in low:

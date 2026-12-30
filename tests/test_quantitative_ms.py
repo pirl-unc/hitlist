@@ -2284,7 +2284,8 @@ def test_wave1_shotgun_ms_supplements_and_wave2_audit_registry(tmp_path: Path):
     assert (meurer["quantity_kind"] == "psm_count").all()
     assert (meurer["quantification_level"] == "peptide").all()
     assert meurer["n_supporting_psms"].tolist() == [2, 5]
-    assert meurer["identification_qvalue"].tolist() == pytest.approx([0.01, 0.01])
+    # #1196: native_target_fpr_high is a fixed study threshold (0.01), NOT a per-row q-value.
+    assert meurer["identification_qvalue"].isna().all()
     assert set(meurer["condition_id"]) == {"dp10_a", "dp10_dm_a"}
     assert (meurer.loc[meurer["condition_id"] == "dp10_a", "absent_machinery"] == "HLA-DM").all()
     assert (
