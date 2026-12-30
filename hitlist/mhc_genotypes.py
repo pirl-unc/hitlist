@@ -114,11 +114,33 @@ class GenotypeMatch:
     host_species: str
     evidence_reference: str
     mhc_null_class_i: bool = False
+    mhc_null_class_ii: bool = False
     low_endogenous_class_i: bool = False
     endogenous_mhc_ko: bool = False
     cvcl: str = ""
     typing_method: str = ""
     typing_confidence: str = ""
+    unpaired_class_ii_alleles: tuple[str, ...] = ()
+    monoallelic_host_classes: tuple[str, ...] = ()
+    monoallelic_panel_alleles: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class EngineeredCellLineMatch:
+    """Structured parse of a native or allele-engineered cell-line label (#1859).
+
+    Distinguishes the underlying host cell line (including MHC-null or
+    low-endogenous hosts such as ``C1R``, ``721.221``, ``K562``, and
+    ``Expi293F``) from transduced/introduced alleles (e.g. ``C1R.A*02:01``).
+    """
+
+    raw_name: str
+    host_name: str
+    host_match: GenotypeMatch
+    introduced_alleles: tuple[str, ...]
+    endogenous_alleles: tuple[str, ...]
+    effective_alleles: tuple[str, ...]
+    is_engineered: bool
 
 
 @dataclass(frozen=True)
@@ -385,6 +407,54 @@ def _strain_index(registry_path: Path | None = None) -> tuple[tuple[str, str, di
     return tuple(pairs)
 
 
+def is_unpaired_class_ii_beta(allele: str) -> bool:
+    """Return True when ``allele`` is a polymorphic-alpha Class II beta chain without its alpha partner.
+
+    Human ``HLA-DQ`` and ``HLA-DP`` heterodimers are polymorphic on both alpha
+    (``DQA1``/``DPA1``) and beta (``DQB1``/``DPB1``) chains, so downstream Class II
+    predictors require paired ``DQA1/DQB1`` and ``DPA1/DPB1`` strings. Human
+    ``HLA-DRB*`` alleles pair with monomorphic ``HLA-DRA*01:01`` and are already
+    complete (#1859).
+    """
+    text = str(allele or "").strip()
+    if not text or "/" in text:
+        return False
+    parsed = mhcgnomes.parse(text, raise_on_error=False)
+    if isinstance(parsed, Allele):
+        species_prefix = getattr(getattr(parsed, "species", None), "mhc_prefix", "") or ""
+        return species_prefix == "HLA" and parsed.gene_name in {"DQB1", "DPB1"}
+    return bool(re.match(r"^(?:HLA-)?(?:DQB1|DPB1)\*", text, re.IGNORECASE))
+
+
+def split_paired_and_unpaired_alleles(
+    alleles: tuple[str, ...] | list[str],
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Split canonical alleles into ``(complete_alleles, unpaired_class_ii_beta_alleles)`` (#1859)."""
+    complete: list[str] = []
+    unpaired: list[str] = []
+    for allele in alleles:
+        if is_unpaired_class_ii_beta(allele):
+            unpaired.append(allele)
+        else:
+            complete.append(allele)
+    return tuple(complete), tuple(unpaired)
+
+
+def _select_panel_alleles(entry: dict, mhc_class: str | None) -> tuple[str, ...]:
+    hint = _normalize_class_hint(mhc_class)
+    raw = entry.get("monoallelic_panel_alleles") or ()
+    out: list[str] = []
+    for a in raw:
+        norm = normalize_mhc_token(str(a))
+        canon = norm.canonical or str(a).strip()
+        if not canon:
+            continue
+        if hint in {"I", "II"} and norm.mhc_class in {"I", "II"} and norm.mhc_class != hint:
+            continue
+        out.append(canon)
+    return tuple(sorted(dict.fromkeys(out)))
+
+
 def _select_alleles(entry: dict, mhc_class: str | None) -> tuple[str, ...]:
     hint = _normalize_class_hint(mhc_class)
     class_i = [normalize_mhc_token(a).canonical or a for a in (entry.get("class_i_alleles") or ())]
@@ -405,14 +475,27 @@ def lookup_cell_line_genotype(
     *,
     mhc_class: str | None = None,
     allow_low_endogenous: bool = False,
+    include_null_hosts: bool = False,
+    require_paired_class_ii: bool = False,
     registry_path: Path | None = None,
 ) -> GenotypeMatch | None:
     """Look up a curated cell-line MHC genotype by raw or canonical cell name.
 
-    Returns ``None`` for Class-I null host lines (``K562``, ``721.221``) when
-    Class I is requested, and skips ``low_endogenous_class_i`` hosts (``C1R``)
-    unless ``allow_low_endogenous=True``, so engineered mono-allelic hosts are
-    never mis-attributed to endogenous trace alleles.
+    By default (``include_null_hosts=False``, ``allow_low_endogenous=False``),
+    returns ``None`` for Class-I null host lines (``K562``, ``721.221``) when
+    Class I is requested, for Class-II null hosts (``Expi293F``, ``K562``) when
+    Class II is requested, and for ``low_endogenous_class_i`` hosts (``C1R``)
+    so engineered mono-allelic hosts are never mis-attributed to endogenous
+    trace alleles.
+
+    Set ``include_null_hosts=True`` to inspect known host records directly
+    (returning a :class:`GenotypeMatch` with ``mhc_null_class_i`` /
+    ``mhc_null_class_ii`` / ``low_endogenous_class_i`` and
+    ``monoallelic_panel_alleles`` populated instead of ``None``). Set
+    ``require_paired_class_ii=True`` to exclude beta-only ``HLA-DQB1*`` /
+    ``HLA-DPB1*`` alleles lacking a typed ``DQA1``/``DPA1`` alpha chain from
+    ``match.alleles`` while still exposing them on
+    ``match.unpaired_class_ii_alleles`` (#1859).
     """
     if not cell_name:
         return None
@@ -448,20 +531,41 @@ def lookup_cell_line_genotype(
 
     canonical, entry = hit
     hint = _normalize_class_hint(mhc_class)
-    if (
-        entry.get("mhc_null_class_i")
-        and hint in {None, "I"}
-        and (hint == "I" or not entry.get("class_ii_alleles"))
-    ):
-        # K562 / 721.221 / B2M-null hosts: never impute endogenous Class I; allow Class II if explicitly requested.
-        return None
-    if entry.get("low_endogenous_class_i") and hint in {None, "I"} and not allow_low_endogenous:
+    is_null_c1 = bool(entry.get("mhc_null_class_i", False))
+    is_null_c2 = bool(entry.get("mhc_null_class_ii", False))
+    is_low_c1 = bool(entry.get("low_endogenous_class_i", False))
+
+    if not include_null_hosts:
+        if (
+            is_null_c1
+            and hint in {None, "I"}
+            and (hint == "I" or not entry.get("class_ii_alleles"))
+        ):
+            # K562 / 721.221 / B2M-null hosts: never impute endogenous Class I; allow Class II if explicitly requested.
+            return None
+        if is_null_c2 and hint == "II":
+            return None
+        if is_low_c1 and hint in {None, "I"} and not allow_low_endogenous:
+            return None
+
+    if is_low_c1 and not allow_low_endogenous:
+        # When inspecting a low-endogenous Class I host (e.g. C1R with include_null_hosts=True),
+        # keep Class I trace alleles out of `alleles` unless allow_low_endogenous=True.
+        raw_alleles = _select_alleles(entry, "II") if hint in {None, "II"} else ()
+    else:
+        raw_alleles = _select_alleles(entry, mhc_class)
+
+    complete_alleles, unpaired_c2 = split_paired_and_unpaired_alleles(raw_alleles)
+    alleles = complete_alleles if require_paired_class_ii else raw_alleles
+
+    if not alleles and not include_null_hosts:
         return None
 
-    alleles = _select_alleles(entry, mhc_class)
-    if not alleles:
-        return None
     species = str(entry.get("species", ""))
+    host_classes = tuple(
+        str(c).strip() for c in (entry.get("monoallelic_host_classes") or ()) if str(c).strip()
+    )
+    panel_alleles = _select_panel_alleles(entry, mhc_class)
     return GenotypeMatch(
         name=canonical,
         kind="cell_line",
@@ -469,12 +573,181 @@ def lookup_cell_line_genotype(
         mhc_species=species,
         host_species=species,
         evidence_reference=str(entry.get("evidence_reference", "")),
-        mhc_null_class_i=bool(entry.get("mhc_null_class_i", False)),
-        low_endogenous_class_i=bool(entry.get("low_endogenous_class_i", False)),
+        mhc_null_class_i=is_null_c1,
+        mhc_null_class_ii=is_null_c2,
+        low_endogenous_class_i=is_low_c1,
         cvcl=str(entry.get("cvcl", "") or ""),
         typing_method=str(entry.get("typing_method", "") or ""),
         typing_confidence=str(entry.get("typing_confidence", "") or ""),
+        unpaired_class_ii_alleles=unpaired_c2,
+        monoallelic_host_classes=host_classes,
+        monoallelic_panel_alleles=panel_alleles,
     )
+
+
+def list_host_monoallelic_panel(
+    cell_name: str | None,
+    *,
+    mhc_class: str | None = None,
+    registry_path: Path | None = None,
+) -> tuple[str, ...]:
+    """Return the curated published monoallelic panel alleles for a host cell line (#1859).
+
+    Kept strictly separate from the host's endogenous haplotype (e.g. returns
+    the Sarkizova/Abelin Class I panel for ``721.221``, Strazar Class II panel
+    for ``Expi293F``, Lannan DRB1 panel for ``Raji``, Meurer DP panel for
+    ``K562``, or Purcell/IEDB Class I panel for ``C1R``).
+    """
+    match = lookup_cell_line_genotype(
+        cell_name,
+        mhc_class=mhc_class,
+        include_null_hosts=True,
+        registry_path=registry_path,
+    )
+    if match is None:
+        return ()
+    return match.monoallelic_panel_alleles
+
+
+def _parse_introduced_allele_suffix(
+    suffix: str,
+    *,
+    mhc_class_hint: str | None = None,
+) -> tuple[str, ...]:
+    """Parse an engineered allele suffix (e.g. ``A*02:01``, ``DPA1*01:03/DPB1*04:01``)."""
+    text = suffix.strip().lstrip("._- /:")
+    if not text:
+        return ()
+    hint = _normalize_class_hint(mhc_class_hint)
+    # Try whole-string exact parse first (keeps Class II alpha/beta pairs intact).
+    whole = normalize_mhc_token(text)
+    if whole.is_exact_molecule and whole.canonical:
+        if hint in {"I", "II"} and whole.mhc_class in {"I", "II"} and whole.mhc_class != hint:
+            return ()
+        return (whole.canonical,)
+
+    # Support shorthand without HLA- prefix (e.g. "A*02:01", "DPA1*01:03/DPB1*04:01").
+    if not text.upper().startswith(
+        ("HLA-", "H2-", "H-2", "MAMU-", "BOLA-", "SLA-", "RT1-", "DLA-")
+    ):
+        prefixed = normalize_mhc_token(f"HLA-{text}")
+        if prefixed.is_exact_molecule and prefixed.canonical:
+            if (
+                hint in {"I", "II"}
+                and prefixed.mhc_class in {"I", "II"}
+                and prefixed.mhc_class != hint
+            ):
+                return ()
+            return (prefixed.canonical,)
+
+    # Split multi-allele suffixes on semicolons, commas, pluses, or whitespace.
+    chunks = [c.strip() for c in re.split(r"[;,+\s]+", text) if c.strip()]
+    if len(chunks) <= 1:
+        return ()
+    parsed_alleles: list[str] = []
+    for chunk in chunks:
+        norm = normalize_mhc_token(chunk)
+        if not (norm.is_exact_molecule and norm.canonical) and not chunk.upper().startswith(
+            ("HLA-", "H2-", "H-2", "MAMU-", "BOLA-", "SLA-", "RT1-", "DLA-")
+        ):
+            norm = normalize_mhc_token(f"HLA-{chunk}")
+        if not (norm.is_exact_molecule and norm.canonical):
+            return ()
+        if hint in {"I", "II"} and norm.mhc_class in {"I", "II"} and norm.mhc_class != hint:
+            continue
+        parsed_alleles.append(norm.canonical)
+    return tuple(sorted(dict.fromkeys(parsed_alleles)))
+
+
+def parse_engineered_cell_line(
+    cell_name: str | None,
+    *,
+    mhc_class: str | None = None,
+    include_endogenous_low: bool = False,
+    require_paired_class_ii: bool = False,
+    registry_path: Path | None = None,
+) -> EngineeredCellLineMatch | None:
+    """Parse a native or allele-engineered cell-line label into host + introduced alleles (#1859).
+
+    Handles both native/host lines (``"GR"``, ``"C1R"``, ``"K562"``,
+    ``"721.221"``, ``"Expi293F"``) and engineered single- or multi-allele
+    transfectants (``"C1R.A*02:01"``, ``"C1R-HLA-B*57:01"``,
+    ``"721.221.B*27:05"``, ``"K562-HLA-A*02:01"``,
+    ``"Expi293F.DPA1*01:03/DPB1*04:01"``, ``"Raji-DRB1*01:01"``).
+
+    Returns ``None`` only when neither the full string nor any host prefix
+    matches a known cell line in :file:`reference_mhc_genotypes.yaml`.
+    """
+    if not cell_name:
+        return None
+    raw = str(cell_name).strip()
+    if not raw:
+        return None
+
+    # 1. Check longest-prefix host match followed by delimiter + valid MHC allele suffix FIRST
+    #    so parse_cell_name() stripping an allele suffix (e.g. "C1R.A*02:01" -> "C1R") does not
+    #    hide the engineered allele behind a direct host lookup.
+    exact_index, _ = _cell_line_index(registry_path)
+    raw_cf = raw.casefold()
+    if raw_cf not in exact_index:
+        # Sort registered aliases longest-first so "721.221" matches before any shorter prefix.
+        host_candidates = sorted(exact_index.keys(), key=len, reverse=True)
+        for alias in host_candidates:
+            if len(alias) >= len(raw_cf) or not raw_cf.startswith(alias):
+                continue
+            sep_char = raw[len(alias)]
+            if sep_char not in {".", "-", "_", " ", ":", "/"}:
+                continue
+            suffix = raw[len(alias) + 1 :].strip()
+            if not suffix:
+                continue
+            introduced_any = _parse_introduced_allele_suffix(suffix, mhc_class_hint=None)
+            if not introduced_any:
+                continue
+            introduced = _parse_introduced_allele_suffix(suffix, mhc_class_hint=mhc_class)
+            canonical_host = exact_index[alias][0]
+            host_match = lookup_cell_line_genotype(
+                canonical_host,
+                mhc_class=mhc_class,
+                allow_low_endogenous=include_endogenous_low,
+                include_null_hosts=True,
+                require_paired_class_ii=require_paired_class_ii,
+                registry_path=registry_path,
+            )
+            if host_match is None:
+                continue
+            endogenous = host_match.alleles
+            effective = tuple(sorted(dict.fromkeys([*endogenous, *introduced])))
+            return EngineeredCellLineMatch(
+                raw_name=raw,
+                host_name=host_match.name,
+                host_match=host_match,
+                introduced_alleles=introduced,
+                endogenous_alleles=endogenous,
+                effective_alleles=effective,
+                is_engineered=True,
+            )
+
+    # 2. Native / unengineered host lookup (handles canonical names containing dots like "721.221").
+    direct = lookup_cell_line_genotype(
+        raw,
+        mhc_class=mhc_class,
+        allow_low_endogenous=include_endogenous_low,
+        include_null_hosts=True,
+        require_paired_class_ii=require_paired_class_ii,
+        registry_path=registry_path,
+    )
+    if direct is not None:
+        return EngineeredCellLineMatch(
+            raw_name=raw,
+            host_name=direct.name,
+            host_match=direct,
+            introduced_alleles=(),
+            endogenous_alleles=direct.alleles,
+            effective_alleles=direct.alleles,
+            is_engineered=False,
+        )
+    return None
 
 
 def lookup_strain_genotype(
