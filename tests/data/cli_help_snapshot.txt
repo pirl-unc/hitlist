@@ -318,25 +318,25 @@ options:
 
 ===== hitlist build --help =====
 usage: hitlist build [-h]
-                     {mhc-bundle,observations,line-expression,proteomes,quantitative-ms,processing-assays,bronze,release}
+                     {mhc-bundle,observations,expression,line-expression,proteomes,quantitative-ms,processing-assays,bronze,release}
                      ...
 
 positional arguments:
-  {mhc-bundle,observations,line-expression,proteomes,quantitative-ms,processing-assays,bronze,release}
+  {mhc-bundle,observations,expression,line-expression,proteomes,quantitative-ms,processing-assays,bronze,release}
     mhc-bundle (observations)
                         Build the multi-table MHC evidence bundle (MS elution, binding, other,
                         samples, mappings)
-    line-expression     Build or refresh line_expression.parquet in a streaming bounded-RAM pass
-                        (#1805)
+    expression (line-expression)
+                        Build or refresh the unified RNA expression table in a streaming bounded-
+                        RAM pass (#1805, #1828)
     proteomes           Auto-fetch reference proteomes for species present in MHC elution data
     quantitative-ms     Fetch, verify, and ingest registered quantitative MS tables into
                         quantitative_ms.parquet
     processing-assays   Fetch, verify, and ingest registered partial-pathway antigen processing
                         assays into processing_assays.parquet
-    bronze              Ingest raw IEDB/CEDAR CSVs into raw-SHA-256-cached Hitlist v2 bronze
-                        Parquet (#1740)
-    release             Build a unified, SHA-256-verified Hitlist v2 star-schema release directory
-                        (#1740)
+    bronze              Ingest raw IEDB/CEDAR CSVs into cached bronze Parquet (#1740)
+    release             Build a unified, verified Hitlist star-schema release directory (#1740,
+                        #1829)
 
 options:
   -h, --help            show this help message and exit
@@ -399,11 +399,21 @@ options:
                         release builds.
   --force, -f           Rebuild even if cached
 
-===== hitlist build line-expression --help =====
-usage: hitlist build line-expression [-h] [--include-all-depmap-lines]
+===== hitlist build expression --help =====
+usage: hitlist build expression [-h] [--output OUTPUT] [--include-all-depmap-lines]
 
 options:
   -h, --help            show this help message and exit
+  --output OUTPUT       Optional explicit output Parquet path (e.g. expression.parquet)
+  --include-all-depmap-lines
+                        Include all DepMap gene-TPM models instead of only curated corpus anchors
+
+===== hitlist build line-expression --help =====
+usage: hitlist build expression [-h] [--output OUTPUT] [--include-all-depmap-lines]
+
+options:
+  -h, --help            show this help message and exit
+  --output OUTPUT       Optional explicit output Parquet path (e.g. expression.parquet)
   --include-all-depmap-lines
                         Include all DepMap gene-TPM models instead of only curated corpus anchors
 
@@ -470,6 +480,7 @@ options:
 
 ===== hitlist build release --help =====
 usage: hitlist build release [-h] --output-dir OUTPUT_DIR [--bundle-dir BUNDLE_DIR]
+                             [--expression-path EXPRESSION_PATH] [--stream-expression-sources]
                              [--quantitative-ms-path QUANTITATIVE_MS_PATH]
                              [--processing-assays-path PROCESSING_ASSAYS_PATH]
                              [--tcell-path TCELL_PATH] [--vdjdb-path VDJDB_PATH]
@@ -483,9 +494,15 @@ usage: hitlist build release [-h] --output-dir OUTPUT_DIR [--bundle-dir BUNDLE_D
 options:
   -h, --help            show this help message and exit
   --output-dir OUTPUT_DIR
-                        Target release directory (e.g. ~/.hitlist/releases/v15)
+                        Target release directory (e.g. ~/.hitlist/releases/v17)
   --bundle-dir BUNDLE_DIR
                         Source MHC bundle directory (default: latest built bundle)
+  --expression-path EXPRESSION_PATH
+                        Optional explicit expression.parquet (or legacy line_expression.parquet)
+                        input (#1828)
+  --stream-expression-sources
+                        Stream registered RNA expression sources directly into release
+                        expression.parquet when the bundle omits line_expression.parquet (#1828)
   --quantitative-ms-path QUANTITATIVE_MS_PATH
                         Path to quantitative_ms.parquet (default:
                         ~/.hitlist/quantitative_ms/quantitative_ms.parquet)

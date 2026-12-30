@@ -1,5 +1,11 @@
 # Active Hitlist Tasks
 
+## #1828 & #1829: Retire `"v2"` Namespace and Intermediate `line_expression` Naming (2.238.0)
+
+- [x] **#1829 (`hitlist/release/`, `hitlist/v2/`, `hitlist/__init__.py`, `hitlist/cli_build.py`)**: Promoted `hitlist/v2/` → `hitlist/release/` with identity-preserving `hitlist/v2/` shims (`hitlist.v2.* is hitlist.release.*`), promoted `build_release()` (with `build_v2_release` alias) and top-level `hitlist.{open_release,build_release,verify_release_dir,HitlistRelease,SCHEMA_VERSION}`, accepted both `"hitlist-release-v2"` and `"hitlist-release"` in `verify_release_dir()`, and retired `"v2"` wording from CLI help.
+- [x] **#1828 (`hitlist/builder.py`, `hitlist/cli_build.py`, `hitlist/release/collate.py`)**: Promoted `hitlist.build_expression()` and `hitlist build expression` (keeping `line-expression` alias), added `--expression-path` / `--stream-expression-sources` to `build_release()`, and allowed `_write_expression_table()` to read `expression.parquet` directly or stream registered expression sources without an intermediate `line_expression.parquet` bundle table.
+- [ ] Regenerate CLI help snapshot, pass `./develop.sh`, `./format.sh`, `./lint.sh`, full `./test.sh`, rebase onto `main` after PR #1836 merges, and open & merge PR (`2.238.0`).
+
 ## #1827: Opt-In Legacy `systemhc_atlas` Scan, Verified Non-IEDB SysteMHC Promotion & `other_assays.parquet` Migration (2.237.0)
 
 - [x] **Opt-in legacy `systemhc_atlas` scan (`hitlist/builder.py`, `hitlist/cli_build.py`)**: Default `include_systemhc_atlas=False` in `_source_paths()`, `build_observations()`, and `build_mhc_bundle()`, with `--include-systemhc-atlas` CLI flag and updated CLI help snapshot.

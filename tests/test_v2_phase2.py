@@ -7444,3 +7444,84 @@ def test_other_assays_migration_and_systemhc_promotion_1827(tmp_path: Path) -> N
     assert list(rec["peptide"]) == ["TCELLRECP"]
     assert rec.iloc[0]["endpoint"] == "other_cellular_tcell"
     assert rec.iloc[0]["coreceptor"] == "CD8"
+
+
+def test_release_namespace_and_expression_naming_cleanup_1828_1829(tmp_path: Path) -> None:
+    """Verify #1829 (hitlist.release + v2 shim identity) and #1828 (expression.parquet direct input)."""
+    import hitlist
+    import hitlist.release
+    import hitlist.release.bronze as rel_bronze
+    import hitlist.release.collate as rel_collate
+    import hitlist.release.peptide_properties as rel_pep_props
+    import hitlist.release.proteome_mapper as rel_prot
+    import hitlist.release.release as rel_reader
+    import hitlist.release.schema as rel_schema
+    import hitlist.release.vocab as rel_vocab
+    import hitlist.v2
+    import hitlist.v2.bronze as v2_bronze
+    import hitlist.v2.collate as v2_collate
+    import hitlist.v2.peptide_properties as v2_pep_props
+    import hitlist.v2.proteome_mapper as v2_prot
+    import hitlist.v2.release as v2_reader
+    import hitlist.v2.schema as v2_schema
+    import hitlist.v2.vocab as v2_vocab
+
+    # #1829: top-level public API & exact module-object shim identity
+    assert hitlist.open_release is hitlist.release.open_release
+    assert hitlist.build_release is rel_collate.build_release
+    assert hitlist.release.verify_release_dir is rel_schema.verify_release_dir
+    assert hitlist.release.HitlistRelease is rel_reader.HitlistRelease
+    assert hitlist.release.SCHEMA_VERSION == rel_schema.SCHEMA_VERSION
+    assert v2_bronze is rel_bronze
+    assert v2_collate is rel_collate
+    assert v2_pep_props is rel_pep_props
+    assert v2_prot is rel_prot
+    assert v2_reader is rel_reader
+    assert v2_schema is rel_schema
+    assert v2_vocab is rel_vocab
+    assert hitlist.v2.build_v2_release is hitlist.build_release
+    assert callable(hitlist.build_expression)
+
+    # #1828: build_release accepts explicit expression_path (expression.parquet naming)
+    expr_in = tmp_path / "expression.parquet"
+    pd.DataFrame(
+        [
+            {
+                "line_key": "K562",
+                "granularity": "gene",
+                "backend": "depmap_rna",
+                "source_id": "DepMap_24Q4_gene",
+                "gene_id": "ENSG00000141510",
+                "gene_name": "TP53",
+                "transcript_id": "",
+                "tpm": 120.0,
+                "log2_tpm": float(__import__("math").log2(121.0)),
+            }
+        ]
+    ).to_parquet(expr_in)
+
+    out_dir = tmp_path / "rel_1828"
+    mf = hitlist.build_release(
+        out_dir,
+        bundle_dir=tmp_path / "empty_bundle",
+        expression_path=expr_in,
+        structural_registers_path="",
+        proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
+        verify=True,
+        verbose=False,
+    )
+    assert mf["files"]["expression.parquet"]["n_rows"] == 1
+    rel = hitlist.open_release(out_dir)
+    expr = rel.read_table("expression.parquet").to_pandas()
+    assert list(expr["expression_profile_id"]) == ["K562"]
+    assert list(expr["gene_name"]) == ["TP53"]
+
+    # #1829: verify_release_dir accepts simplified format="hitlist-release" too
+    import json
+
+    mf_path = out_dir / "manifest.json"
+    doc = json.loads(mf_path.read_text(encoding="utf-8"))
+    doc["format"] = "hitlist-release"
+    mf_path.write_text(json.dumps(doc), encoding="utf-8")
+    hitlist.release.verify_release_dir(out_dir, check_hashes=True, check_foreign_keys=True)

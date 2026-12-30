@@ -3735,6 +3735,7 @@ def _build_line_expression_streaming(
     verbose: bool = False,
     *,
     include_all_depmap_lines: bool = False,
+    out_path: Path | None = None,
 ) -> tuple[Path, int, int, pd.DataFrame]:
     """Stream all registered expression sources directly to ``line_expression.parquet`` (#1805).
 
@@ -4001,6 +4002,7 @@ def _build_line_expression_streaming(
 
     out, n_rows, n_lines, summary_df = write_line_expression_index_streaming(
         _iter_chunks(),
+        path=out_path,
         already_enriched=True,
         sources_updates=_line_expression_source_fingerprints(),
     )
@@ -4015,6 +4017,24 @@ def _build_line_expression_streaming(
             )
             print(f"  Wrote {out}")
     return out, n_rows, n_lines, summary_df
+
+
+def build_expression(
+    verbose: bool = False,
+    *,
+    include_all_depmap_lines: bool = False,
+    out_path: Path | None = None,
+) -> tuple[Path, int, int, pd.DataFrame]:
+    """Build or refresh the unified RNA expression table in a streaming bounded-RAM pass (#1805, #1828).
+
+    Canonical entry point superseding ``build_line_expression()`` naming. Writes
+    directly to ``out_path`` when given, or to the active bundle's expression cache.
+    """
+    return _build_line_expression_streaming(
+        verbose=verbose,
+        include_all_depmap_lines=include_all_depmap_lines,
+        out_path=out_path,
+    )
 
 
 def build_line_expression(

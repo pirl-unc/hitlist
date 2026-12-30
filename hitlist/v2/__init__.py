@@ -10,20 +10,18 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Hitlist v2: unified normalized star-schema release, SHA-256 bronze cache, and fast proteome mapping (#1740)."""
+"""Backward-compatible shim for ``hitlist.release`` (#1829).
+
+New code should import from :mod:`hitlist` (``hitlist.open_release``,
+``hitlist.build_release``, ``hitlist.verify_release_dir``) or :mod:`hitlist.release`.
+"""
 
 from __future__ import annotations
 
-from importlib import import_module
 from typing import Any
 
-from .release import (
-    QUANTITATIVE_AFFINITY_ENDPOINTS,
-    HitlistRelease,
-    open_release,
-    write_release,
-)
-from .schema import (
+from .. import release as _release
+from ..release import (
     BIOPHYSICAL_QUANTITY_VALUES,
     DIMENSION_TABLES,
     EXPRESSION_MODALITY_VALUES,
@@ -43,101 +41,27 @@ from .schema import (
     PROTEIN_SYNTHESIS_RATE_COLUMNS,
     PROTEIN_SYNTHESIS_RATE_QUANTITY_TYPES,
     QUALIFIER_PROVENANCE_VALUES,
+    QUANTITATIVE_AFFINITY_ENDPOINTS,
     RNA_EXPRESSION_QUANTITY_TYPES,
     SCHEMA_VERSION,
     SMILES_SCOPE_VALUES,
     TABLE_SCHEMAS,
     TRANSLATION_EFFICIENCY_QUANTITY_TYPES,
+    TRANSLATION_EFFICIENCY_SPECS,
+    HitlistRelease,
     align_table_to_schema,
     empty_table,
-    validate_table_schema,
-    verify_release_dir,
-)
-from .vocab import (
-    TRANSLATION_EFFICIENCY_SPECS,
+    open_release,
     translation_efficiency_to_multiplier,
+    validate_table_schema,
     validate_translation_efficiency_quantity_type,
+    verify_release_dir,
+    write_release,
 )
-
-_LAZY_EXPORTS: dict[str, tuple[str, str]] = {
-    "BronzeArtifact": (".bronze", "BronzeArtifact"),
-    "bronze_root": (".bronze", "bronze_root"),
-    "ensure_bronze_table": (".bronze", "ensure_bronze_table"),
-    "ingest_iedb_cedar_bronze": (".bronze", "ingest_iedb_cedar_bronze"),
-    "ProteomeSourceSpec": (".proteome_mapper", "ProteomeSourceSpec"),
-    "build_deduplicated_proteins": (".proteome_mapper", "build_deduplicated_proteins"),
-    "map_peptides_fast": (".proteome_mapper", "map_peptides_fast"),
-    "build_v2_release": (".collate", "build_v2_release"),
-    "fetch_pmid_years_ncbi": (".collate", "fetch_pmid_years_ncbi"),
-    "ImgtTcrGermlineCatalog": (".collate", "ImgtTcrGermlineCatalog"),
-    "load_monomer_chemistry_entries": (".peptide_properties", "load_monomer_chemistry_entries"),
-    "build_monomer_chemistry_table": (".peptide_properties", "build_monomer_chemistry_table"),
-    "normalize_prospect_proforma": (".peptide_properties", "normalize_prospect_proforma"),
-    "build_peptide_properties_from_prospect": (
-        ".peptide_properties",
-        "build_peptide_properties_from_prospect",
-    ),
-}
 
 
 def __getattr__(name: str) -> Any:
-    target = _LAZY_EXPORTS.get(name)
-    if target is None:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    mod_name, attr_name = target
-    value = getattr(import_module(mod_name, __name__), attr_name)
-    globals()[name] = value
-    return value
+    return getattr(_release, name)
 
 
-__all__ = [
-    "BIOPHYSICAL_QUANTITY_VALUES",
-    "DIMENSION_TABLES",
-    "EXPRESSION_MODALITY_VALUES",
-    "EXPRESSION_QUANTITY_TYPE_VALUES",
-    "FACT_TABLES",
-    "FORMAT_NAME",
-    "MONOMER_CHEMISTRY_SCHEMA",
-    "MONOMER_KIND_VALUES",
-    "MRNA_ABUNDANCE_COLUMNS",
-    "OPTIONAL_TABLES",
-    "PEPTIDE_PROPERTIES_SCHEMA",
-    "PEPTIDE_PROPERTY_EVAL_REGIME_VALUES",
-    "PEPTIDE_PROPERTY_NAME_VALUES",
-    "PEPTIDE_TOPOLOGY_VALUES",
-    "PROTEIN_ABUNDANCE_COLUMNS",
-    "PROTEIN_ABUNDANCE_QUANTITY_TYPES",
-    "PROTEIN_SYNTHESIS_RATE_COLUMNS",
-    "PROTEIN_SYNTHESIS_RATE_QUANTITY_TYPES",
-    "QUALIFIER_PROVENANCE_VALUES",
-    "QUANTITATIVE_AFFINITY_ENDPOINTS",
-    "RNA_EXPRESSION_QUANTITY_TYPES",
-    "SCHEMA_VERSION",
-    "SMILES_SCOPE_VALUES",
-    "TABLE_SCHEMAS",
-    "TRANSLATION_EFFICIENCY_QUANTITY_TYPES",
-    "TRANSLATION_EFFICIENCY_SPECS",
-    "BronzeArtifact",
-    "HitlistRelease",
-    "ImgtTcrGermlineCatalog",
-    "ProteomeSourceSpec",
-    "align_table_to_schema",
-    "bronze_root",
-    "build_deduplicated_proteins",
-    "build_monomer_chemistry_table",
-    "build_peptide_properties_from_prospect",
-    "build_v2_release",
-    "empty_table",
-    "ensure_bronze_table",
-    "fetch_pmid_years_ncbi",
-    "ingest_iedb_cedar_bronze",
-    "load_monomer_chemistry_entries",
-    "map_peptides_fast",
-    "normalize_prospect_proforma",
-    "open_release",
-    "translation_efficiency_to_multiplier",
-    "validate_table_schema",
-    "validate_translation_efficiency_quantity_type",
-    "verify_release_dir",
-    "write_release",
-]
+__all__ = list(_release.__all__)

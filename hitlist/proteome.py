@@ -1452,7 +1452,7 @@ class ProteomeIndex:
     ) -> pd.DataFrame:
         """Map peptides to source proteins with flanking context via ``ahocorasick-rs``.
 
-        Uses staged Rust ``ContiguousNFA`` scanning (matching :func:`hitlist.v2.map_peptides_fast`)
+        Uses staged Rust ``ContiguousNFA`` scanning (matching :func:`hitlist.release.map_peptides_fast`)
         so large UniProt FASTAs that mix reviewed Swiss-Prot (``sp|``) and unreviewed TrEMBL
         (``tr|``) entries never explode RAM:
 
