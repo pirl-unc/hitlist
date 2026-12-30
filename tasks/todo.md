@@ -1,5 +1,17 @@
 # Active Hitlist Tasks
 
+## #1837, #1838, #1839 (+ #1392, #1352): Reviewed IEDB Bounds, Two-Sided Intervals & Reference Provenance (`SCHEMA_VERSION = 11`, 2.240.0)
+
+- [x] **#1838 (`hitlist/data/binding_interval_curations.yaml`)**: Curate primary-source-verified interval & ordinal panels for PMID 30828331 (Fig 1 Class II & Fig 2 Class I, distinguishing composite `>limit or no dose-dependent response` ordinal categories), PMID 26090577 (Fig S1 3-point assay with unified `ic50` endpoint independent of outcome), PMID 24721533 (Tables 3 & 4, #1352), PMID 9746595 (Fig 3 only, preserving Fig 4A point values), PMID 10430937 Table 4 (`0-50 uM`), and PMID 10540322 Table 2 (`2-4 h` unit-converted interval).
+- [x] **#1837 (`hitlist/measurement_operators.py`, `hitlist/release/schema.py`, `hitlist/release/collate.py`, `hitlist/release/release.py`)**: Wire shared operator/interval reconciliation into release collation, bump `SCHEMA_VERSION = 11` with `measurement_relation`, `value_lower`, `value_upper`, `lower_inclusive`, `upper_inclusive`, `raw_value`, `raw_qualifier`, `provider_qualifier`, `operator_review_status`, `operator_review_revision`, `operator_evidence`, `source_category`, convert both interval endpoints together during unit conversion, reject inverted intervals in `verify_release_dir()`, and keep provider-only evidence distinct from source-reviewed evidence while preventing older readers from scoring interval edges as exact points.
+- [x] **#1839 (`hitlist/release/schema.py`, `hitlist/release/collate.py`, `hitlist/release/release.py`)**: Preserve `source_reference_id` (original IEDB `reference_iri` even when `pmid` exists) and optional reviewed `protocol_id` (from `binding_assay_protocol_registry.json`, #721/#785) on every `pmhc_assays` row without changing sample identity, obs IDs, or split membership, plus emit aggregate resolution/provenance receipts in `manifest.json`.
+- [ ] Pass `./develop.sh`, `./format.sh`, `./lint.sh`, full `./test.sh`, and ship PR (`2.240.0`).
+
+## #1840: Row-Level Construct/Method Priority in `processing_assays` Collation (2.239.0)
+
+- [x] Replace study-wide `"yeast" in dataset_id.lower()` heuristic in `_stream_processing_assays()` with row-level `_resolve_processing_assay_context()` prioritizing `mhc_construct`, `endpoint`, `assay_method`, `prep_protocol`, `peptide_covalently_tethered`, and `cell_line_name` (fixing Rappazzo soluble FP IC50, Huisman decoupled peptide display, and Morales RMA-S stabilization, and failing closed to `unknown` on uninformative or contradictory rows).
+- [x] Verified across all 39 real `processing_assays.parquet` arms and dual-order regression test (`tests/test_v2_phase2.py::test_processing_assays_row_level_preparation_priority_1840`, 33/33 passed).
+
 ## #1828 & #1829: Retire `"v2"` Namespace and Intermediate `line_expression` Naming (2.238.0)
 
 - [x] **#1829 (`hitlist/release/`, `hitlist/v2/`, `hitlist/__init__.py`, `hitlist/cli_build.py`)**: Promoted `hitlist/v2/` → `hitlist/release/` with identity-preserving `hitlist/v2/` shims (`hitlist.v2.* is hitlist.release.*`), promoted `build_release()` (with `build_v2_release` alias) and top-level `hitlist.{open_release,build_release,verify_release_dir,HitlistRelease,SCHEMA_VERSION}`, accepted both `"hitlist-release-v2"` and `"hitlist-release"` in `verify_release_dir()`, and retired `"v2"` wording from CLI help.

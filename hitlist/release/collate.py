@@ -42,7 +42,7 @@ import urllib.parse
 import urllib.request
 import warnings
 import zipfile
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Collection, Generator, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from functools import lru_cache
@@ -57,7 +57,11 @@ import pyarrow.parquet as pq
 
 from .. import dataset as _dataset
 from .. import downloads as _downloads
-from ..binding_assay_context import review_binding_targets, review_binding_units
+from ..binding_assay_context import (
+    binding_protocol_registry_contract,
+    review_binding_targets,
+    review_binding_units,
+)
 from ..binding_sources import (
     NETMHCIIPAN43_BA_DATASET,
     netmhciipan43_ba_source_contract,
@@ -77,6 +81,7 @@ from ..line_expression import (
     resolve_study_rnaseq_anchor,
 )
 from ..lineage import attach_lineage, load_lineage
+from ..measurement_operators import resolve_release_binding_operators
 from ..peptide_modifications import normalize_peptide_ptms
 from ..proteome import DEFAULT_FLANK
 from ..stability_context import (
@@ -133,6 +138,7 @@ from .schema import (
     PMHC_ASSAYS_SCHEMA,
     PROCESSING_ASSAYS_SCHEMA,
     PROCESSING_PATHWAY_VALUES,
+    QUALIFIER_PROVENANCE_VALUES,
     RECEPTOR_ASSAYS_SCHEMA,
     SAMPLES_SCHEMA,
     STRUCTURAL_REGISTERS_SCHEMA,
@@ -3545,6 +3551,7 @@ def _stream_bundle_mhc_ms(
             "mhc_species",
             "source_organism",
             "pmid",
+            "reference_iri",
             "reference_year",
             "source",
             "provenance_id",
@@ -3873,6 +3880,7 @@ def _stream_bundle_other_assays(
             "mhc_species",
             "source_organism",
             "pmid",
+            "reference_iri",
             "reference_year",
             "source",
             "provenance_id",
@@ -3915,6 +3923,7 @@ def _stream_bundle_other_assays(
         msps = _df_str_col(df, "mhc_species")
         sorgs = _df_str_col(df, "source_organism")
         pmids = [parse_pmid(v) for v in df["pmid"].tolist()] if "pmid" in df.columns else [None] * n
+        ref_iris = _df_str_col(df, "reference_iri")
         years = (
             [_opt_int(v) for v in df["reference_year"].tolist()]
             if "reference_year" in df.columns
@@ -3958,6 +3967,8 @@ def _stream_bundle_other_assays(
             "training_set_overlap": [],
             "endpoint": [],
             "value": [],
+            "source_category": [],
+            "source_reference_id": [],
         }
         rec_buf: dict[str, list[Any]] = {
             "obs_id": [],
@@ -4147,6 +4158,10 @@ def _stream_bundle_other_assays(
                 pmhc_buf["training_set_overlap"].append(ov_flags[i])
                 pmhc_buf["endpoint"].append("pmhc_structure")
                 pmhc_buf["value"].append(0.0 if is_neg else 1.0)
+                pmhc_buf["source_category"].append(quals[i])
+                pmhc_buf["source_reference_id"].append(
+                    _resolve_source_reference_id(ref_iris[i], pm, "")
+                )
                 _record_peptide_species(peptides_by_species, pep, sorgs[i], srow)
                 counts["structural"] += 1
             elif "t cell" in meth_low:
@@ -4268,6 +4283,10 @@ def _stream_bundle_other_assays(
                 pmhc_buf["training_set_overlap"].append(ov_flags[i])
                 pmhc_buf["endpoint"].append("non_ms_ligand_elution")
                 pmhc_buf["value"].append(0.0 if is_neg else 1.0)
+                pmhc_buf["source_category"].append(quals[i])
+                pmhc_buf["source_reference_id"].append(
+                    _resolve_source_reference_id(ref_iris[i], pm, "")
+                )
                 _record_peptide_species(peptides_by_species, pep, sorgs[i], srow)
                 counts["non_ms_ligand"] += 1
 
@@ -4330,6 +4349,20 @@ def _stream_bundle_other_assays(
                         pa.nulls(m, type=pa.float64()),
                         pa.array(["verified"] * m, type=pa.string()),
                         pa.array(["reported_in_source_table"] * m, type=pa.string()),
+                        pa.array(["unavailable"] * m, type=pa.string()),
+                        pa.nulls(m, type=pa.float64()),
+                        pa.nulls(m, type=pa.float64()),
+                        pa.nulls(m, type=pa.bool_()),
+                        pa.nulls(m, type=pa.bool_()),
+                        pa.nulls(m, type=pa.float64()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array(["unreviewed"] * m, type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array(pmhc_buf["source_category"], type=pa.string()),
+                        pa.array(pmhc_buf["source_reference_id"], type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
                     ],
                     schema=PMHC_ASSAYS_SCHEMA,
                 )
@@ -5534,6 +5567,140 @@ def _catalyst_to_machinery(catalyst_context: str, mhc_class: str) -> tuple[str, 
     return "", ""
 
 
+_MOLAR_UNIT_TO_NM: dict[str, float] = {
+    "nM": 1.0,
+    "nm": 1.0,
+    "pM": 1e-3,
+    "pm": 1e-3,
+    "fM": 1e-6,
+    "fm": 1e-6,
+    "uM": 1e3,
+    "um": 1e3,
+    "µM": 1e3,
+    "μM": 1e3,
+    "mM": 1e6,
+    "M": 1e9,
+}
+
+_TIME_UNIT_TO_HOURS: dict[str, float] = {
+    "min": 1.0 / 60.0,
+    "minute": 1.0 / 60.0,
+    "minutes": 1.0 / 60.0,
+    "s": 1.0 / 3600.0,
+    "sec": 1.0 / 3600.0,
+    "secs": 1.0 / 3600.0,
+    "second": 1.0 / 3600.0,
+    "seconds": 1.0 / 3600.0,
+    "h": 1.0,
+    "hr": 1.0,
+    "hrs": 1.0,
+    "hour": 1.0,
+    "hours": 1.0,
+    "d": 24.0,
+    "day": 24.0,
+    "days": 24.0,
+}
+
+_ENDPOINT_TO_PROTOCOL_FAMILY: dict[str, str] = {
+    "ic50": "literal_ic50",
+    "kd_ic50": "kd_ic50",
+    "kd_ec50": "kd_ec50",
+    "ec50": "ec50",
+    "kd": "kd",
+}
+
+
+def _resolve_source_reference_id(
+    reference_iri: str,
+    pmid: int | None,
+    submission_id: str,
+    *,
+    doi: str = "",
+) -> str:
+    """Resolve a stable reference-level identifier without fabricating studies from source names (#1839).
+
+    Retains the original IEDB ``reference_iri`` even when a ``pmid`` is also present so
+    downstream consumers can group by literature reference or IEDB submission cleanly.
+    """
+    ref = reference_iri.strip()
+    if ref:
+        return ref
+    if pmid is not None:
+        return f"pmid:{pmid}"
+    sub = submission_id.strip()
+    if sub:
+        return f"iedb_submission:{sub}"
+    doi_clean = doi.strip()
+    if doi_clean:
+        return f"doi:{doi_clean}"
+    return ""
+
+
+class _BindingProtocolMatcher:
+    """Match rows unambiguously against ``binding_assay_protocol_registry.json`` (#721, #785, #1839)."""
+
+    def __init__(self) -> None:
+        self._by_pmid: dict[int, list[dict[str, Any]]] = defaultdict(list)
+        try:
+            contract = binding_protocol_registry_contract()
+        except Exception:
+            return
+        for proto in contract.get("protocols") or []:
+            src = proto.get("source") or {}
+            pm = src.get("pmid")
+            if isinstance(pm, int):
+                scope = proto.get("scope") or {}
+                self._by_pmid[pm].append(
+                    {
+                        "protocol_id": str(proto["protocol_id"]),
+                        "methods": frozenset(
+                            str(x).strip() for x in (scope.get("allowed_methods") or [])
+                        ),
+                        "families": frozenset(
+                            str(x).strip() for x in (scope.get("allowed_endpoint_families") or [])
+                        ),
+                        "classes": frozenset(
+                            str(x).strip().upper() for x in (scope.get("allowed_mhc_classes") or [])
+                        ),
+                        "alleles": frozenset(
+                            str(x).strip() for x in (scope.get("allowed_alleles") or [])
+                        ),
+                    }
+                )
+
+    def match(
+        self,
+        *,
+        pmid: int | None,
+        assay_method: str,
+        endpoint: str,
+        mhc_class: str,
+        alleles: Sequence[str],
+    ) -> str:
+        if pmid is None:
+            return ""
+        cands = self._by_pmid.get(pmid)
+        if not cands:
+            return ""
+        meth = assay_method.strip()
+        fam = _ENDPOINT_TO_PROTOCOL_FAMILY.get(endpoint, endpoint)
+        cls = mhc_class.strip().upper()
+        matched: list[str] = []
+        for entry in cands:
+            if entry["methods"] and meth not in entry["methods"]:
+                continue
+            if entry["families"] and fam not in entry["families"]:
+                continue
+            if entry["classes"] and cls not in entry["classes"]:
+                continue
+            if entry["alleles"] and (
+                not alleles or not all(a in entry["alleles"] for a in alleles)
+            ):
+                continue
+            matched.append(entry["protocol_id"])
+        return matched[0] if len(matched) == 1 else ""
+
+
 def _map_binding_endpoint(
     response_measured: str,
     raw_unit: str,
@@ -5543,8 +5710,13 @@ def _map_binding_endpoint(
     *,
     measured_complex_target: str = "",
     reviewed_unit_status: str = "",
-) -> tuple[str, float | None, str, str]:
-    """Normalize binding.parquet row into ``(endpoint, value, unit, unit_review_status)``."""
+) -> tuple[str, float | None, str, str, float]:
+    """Normalize binding.parquet row into ``(endpoint, value, unit, unit_review_status, scale)``.
+
+    ``scale`` is the multiplicative conversion factor from submitted ``raw_unit`` to
+    canonical ``unit`` so callers can convert ``raw_value``, ``value_lower``, and
+    ``value_upper`` together (#1837).
+    """
     rm = response_measured.strip().lower()
     u = raw_unit.strip()
     u_low = u.lower()
@@ -5556,31 +5728,33 @@ def _map_binding_endpoint(
     )
 
     def _finish(
-        ep: str, val: float | None, unit: str, status: str
-    ) -> tuple[str, float | None, str, str]:
-        return ep, val, unit, (qc_override or status)
+        ep: str, val: float | None, unit: str, status: str, scale: float = 1.0
+    ) -> tuple[str, float | None, str, str, float]:
+        return ep, val, unit, (qc_override or status), scale
 
     # Target-review overrides (#1223, #1718): never mix association on-rate half-times
     # (inverted sign, PMID 22394599) or TCR pentamer staining decay (PMID 22737070)
     # into pMHC dissociation half-life ``t_half``.
     if target == "pmhc_association_on_rate_half_time":
         if quant_val is not None:
-            h_val = quant_val / 60.0 if u_low in {"min", "minute", "minutes"} else quant_val
-            return _finish("t_half_association", h_val, "hours", "verified")
+            scale = _TIME_UNIT_TO_HOURS.get(u_low, 1.0)
+            return _finish("t_half_association", quant_val * scale, "hours", "verified", scale)
         if qual_val in _QUAL_VALID:
             return _finish(
                 "t_half_association",
                 (1.0 if qual_val in _QUAL_POSITIVE else 0.0),
                 "binary",
                 "verified",
+                1.0,
             )
     if target == "tcr_pmhc_avidity_pentamer_staining" and quant_val is not None:
-        h_val = quant_val / 60.0 if u_low in {"min", "minute", "minutes"} else quant_val
+        scale = _TIME_UNIT_TO_HOURS.get(u_low, 1.0)
         return (
             "tcr_multimer_decay_t_half",
-            h_val,
+            quant_val * scale,
             "hours",
             qc_override or "non_pmhc_stability_target_excluded",
+            scale,
         )
 
     # Distinct SDS-PAGE dimer stability endpoint (#1783) — never merged into t_half or tm.
@@ -5607,44 +5781,46 @@ def _map_binding_endpoint(
 
     if quant_val is not None:
         if "half life" in rm or "half-life" in rm or source == "netmhcstabpan":
-            if u_low in {"min", "minute", "minutes"}:
-                return _finish("t_half", quant_val / 60.0, "hours", "verified")
-            if u_low in {"s", "sec", "secs", "second", "seconds"}:
-                return _finish("t_half", quant_val / 3600.0, "hours", "verified")
-            return _finish("t_half", quant_val, "hours", "verified")
+            scale = _TIME_UNIT_TO_HOURS.get(u_low, 1.0)
+            return _finish("t_half", quant_val * scale, "hours", "verified", scale)
         if "temperature" in rm or u in {"°C", "C"}:
-            return _finish("tm", quant_val, "celsius", "verified")
+            return _finish("tm", quant_val, "celsius", "verified", 1.0)
         if "off rate" in rm or "dissociation rate" in rm:
             if u_low in {"min^-1", "min-1", "1/min", "/min"}:
-                return _finish("k_off", quant_val / 60.0, "1/s", "verified")
+                scale = 1.0 / 60.0
+                return _finish("k_off", quant_val * scale, "1/s", "verified", scale)
             if u_low in {"h^-1", "hr^-1", "1/h", "1/hr", "/h", "/hr"}:
-                return _finish("k_off", quant_val / 3600.0, "1/s", "verified")
+                scale = 1.0 / 3600.0
+                return _finish("k_off", quant_val * scale, "1/s", "verified", scale)
             if u_low in {"s^-1", "s-1", "1/s", "sec^-1", "1/sec", "/s", ""}:
-                return _finish("k_off", quant_val, "1/s", "verified")
-            return _finish("k_off", quant_val, u, "verified")
+                return _finish("k_off", quant_val, "1/s", "verified", 1.0)
+            return _finish("k_off", quant_val, u, "verified", 1.0)
         if "on rate" in rm or "association rate" in rm:
-            return _finish("k_on", quant_val, u or "nM^-1s^-1", "verified")
+            return _finish("k_on", quant_val, u or "nM^-1s^-1", "verified", 1.0)
+        # Molar concentration conversion (nM, uM/µM, mM, M, pM, fM -> nM) so values
+        # and interval bounds convert together (#1837).
+        molar_scale = _MOLAR_UNIT_TO_NM.get(u)
+        molar_unit = "nM" if (molar_scale is not None or not u) else u
+        m_scale = molar_scale if molar_scale is not None else 1.0
         # Mixed molar affinity benchmarks (#1814: e.g. NetMHCIIpan-4.3 BA / Kim 2014
         # "molar binding affinity (mixed IC50/EC50/KD)") MUST precede substring checks
         # for "ic50" and "kd" so mixed compilations are never misrouted to "kd_ic50".
-        # Matches the normalized response description (not source=="netmhciipan43_ba")
-        # so primary IEDB rows with DTU contributor links retain their exact IEDB assay.
         if "molar binding affinity" in rm or "mixed ic50" in rm:
-            return _finish("affinity_mixed", quant_val, u or "nM", "verified")
+            return _finish("affinity_mixed", quant_val * m_scale, molar_unit, "verified", m_scale)
         if "ic50" in rm and "kd" in rm:
-            return _finish("kd_ic50", quant_val, u or "nM", "verified")
+            return _finish("kd_ic50", quant_val * m_scale, molar_unit, "verified", m_scale)
         if "ec50" in rm and "kd" in rm:
-            return _finish("kd_ec50", quant_val, u or "nM", "verified")
+            return _finish("kd_ec50", quant_val * m_scale, molar_unit, "verified", m_scale)
         if "ic50" in rm:
-            return _finish("ic50", quant_val, u or "nM", "verified")
+            return _finish("ic50", quant_val * m_scale, molar_unit, "verified", m_scale)
         if "ec50" in rm:
-            return _finish("ec50", quant_val, u or "nM", "verified")
+            return _finish("ec50", quant_val * m_scale, molar_unit, "verified", m_scale)
         if "dissociation constant" in rm or "kd" in rm:
-            return _finish("kd", quant_val, u or "nM", "verified")
+            return _finish("kd", quant_val * m_scale, molar_unit, "verified", m_scale)
         if source == "kim2014":
-            return _finish("affinity_mixed", quant_val, u or "nM", "verified")
+            return _finish("affinity_mixed", quant_val * m_scale, molar_unit, "verified", m_scale)
         norm_rm = re.sub(r"\s+", "_", rm) if rm else "binding_value"
-        return _finish(norm_rm, quant_val, u, ("verified" if u else "unreviewed"))
+        return _finish(norm_rm, quant_val, u, ("verified" if u else "unreviewed"), 1.0)
 
     if qual_val in _QUAL_VALID:
         return _finish(
@@ -5652,10 +5828,11 @@ def _map_binding_endpoint(
             (1.0 if qual_val in _QUAL_POSITIVE else 0.0),
             "binary",
             "verified",
+            1.0,
         )
 
     norm_rm = re.sub(r"\s+", "_", rm) if rm else "qualitative_binding"
-    return _finish(norm_rm, None, u, "unreviewed")
+    return _finish(norm_rm, None, u, "unreviewed", 1.0)
 
 
 def _stream_binding_to_pmhc(
@@ -5664,6 +5841,7 @@ def _stream_binding_to_pmhc(
     writer: _FactParquetWriter,
     samples: SampleRegistry,
     mhc_builder: MhcCatalogBuilder,
+    mhc_id_to_allele: Mapping[int, str],
     pmid_to_year: Mapping[int, int],
     overlap_index: _TrainingSetOverlapIndex,
     obs_counter: itertools.count[int],
@@ -5671,6 +5849,7 @@ def _stream_binding_to_pmhc(
     ptm_cache: dict[tuple[str, str], str],
     contrast_records: list[_ContrastRecord] | None = None,
     disposition_tracker: _BindingSourceDispositionTracker | None = None,
+    resolution_stats: dict[str, Any] | None = None,
 ) -> int:
     """Stream 100% of ``binding.parquet`` (affinity + qualitative binding + stability) into ``pmhc_assays``."""
     if not binding_path.is_file():
@@ -5721,6 +5900,15 @@ def _stream_binding_to_pmhc(
     ]
     n_emitted = 0
     allele_cache: dict[str, tuple[list[int], str, str]] = {}
+    protocol_matcher = _BindingProtocolMatcher()
+    rel_counts: Counter[str] = Counter()
+    rev_status_counts: Counter[str] = Counter()
+    qprov_counts: Counter[str] = Counter()
+    distinct_ref_ids: set[str] = set()
+    distinct_nopmid_ref_iris: set[str] = set()
+    n_with_ref_id = 0
+    n_nopmid_with_ref_iri = 0
+    n_with_protocol_id = 0
 
     for rg in range(pf.num_row_groups):
         df = pf.read_row_group(rg, columns=want).to_pandas()
@@ -5728,9 +5916,10 @@ def _stream_binding_to_pmhc(
         if n == 0:
             continue
 
-        # Target & unit QC reviews (#1142, #1223, #1243, #1459, #1718, #1783).
+        # Target, unit, and versioned operator/interval reviews (#1142, #1223, #1392, #1837, #1838).
         target_rev = review_binding_targets(df)
         unit_rev = review_binding_units(df)
+        op_res = resolve_release_binding_operators(df)
         measured_targets = _df_str_col(target_rev, "measured_complex_target")
         unit_rev_statuses = _df_str_col(unit_rev, "unit_review_status")
         del target_rev, unit_rev
@@ -5749,6 +5938,8 @@ def _stream_binding_to_pmhc(
         msps = _df_str_col(df, "mhc_species")
         sorgs = _df_str_col(df, "source_organism")
         pmids = [parse_pmid(v) for v in df["pmid"].tolist()] if "pmid" in df.columns else [None] * n
+        ref_iris = _df_str_col(df, "reference_iri")
+        sub_ids = _df_str_col(df, "submission_id")
         years = (
             [_opt_int(v) for v in df["reference_year"].tolist()]
             if "reference_year" in df.columns
@@ -5763,8 +5954,6 @@ def _stream_binding_to_pmhc(
         comments = _df_str_col(df, "assay_comments")
         resps = _df_str_col(df, "response_measured")
         munits = _df_str_col(df, "measurement_units")
-        ineqs = _df_str_col(df, "measurement_inequality")
-        raw_quals = _df_str_col(df, "raw_qualifier")
         qprovs_in = _df_str_col(df, "qualifier_provenance")
         censor_evs_in = _df_str_col(df, "censoring_evidence_status")
         qvals = (
@@ -5856,6 +6045,34 @@ def _stream_binding_to_pmhc(
         lod_vals: list[float | None] = []
         rev_stats: list[str] = []
         qual_provs_out: list[str | None] = []
+        meas_rels_out: list[str] = []
+        val_lowers_out: list[float | None] = []
+        val_uppers_out: list[float | None] = []
+        lo_incs_out: list[bool | None] = []
+        hi_incs_out: list[bool | None] = []
+        raw_vals_out: list[float | None] = []
+        raw_quals_out: list[str] = []
+        prov_quals_out: list[str] = []
+        op_rev_stats_out: list[str] = []
+        op_revs_out: list[str] = []
+        op_evs_out: list[str] = []
+        src_cats_out: list[str] = []
+        src_ref_ids_out: list[str] = []
+        proto_ids_out: list[str] = []
+
+        op_raw_qs = op_res["raw_qualifier"]
+        op_res_qs = op_res["resolved_qualifier"]
+        op_rels = op_res["measurement_relation"]
+        op_vlos = op_res["value_lower_raw"]
+        op_vhis = op_res["value_upper_raw"]
+        op_lo_incs = op_res["lower_inclusive"]
+        op_hi_incs = op_res["upper_inclusive"]
+        op_prov_qs = op_res["provider_qualifier"]
+        op_statuses = op_res["operator_review_status"]
+        op_revisions = op_res["operator_review_revision"]
+        op_evidences = op_res["operator_evidence"]
+        op_src_cats = op_res["source_category"]
+        op_ep_ovrs = op_res["endpoint_override"]
 
         for i in range(n):
             pep = peps[i]
@@ -5948,7 +6165,7 @@ def _stream_binding_to_pmhc(
                     incubation_time_min=incub_v,
                 )
             qv = qvals[i] if qvals[i] is not None else stab_h[i]
-            ep, val, unit, rev = _map_binding_endpoint(
+            ep, val, unit, rev, scale = _map_binding_endpoint(
                 resps[i],
                 munits[i],
                 qv,
@@ -5957,24 +6174,88 @@ def _stream_binding_to_pmhc(
                 measured_complex_target=measured_targets[i],
                 reviewed_unit_status=unit_rev_statuses[i],
             )
-            qual = ineqs[i] or raw_quals[i] or "="
-            is_blod = qual in {">", ">=", "<", "<="} and val is not None
+            if op_ep_ovrs[i]:
+                ep = op_ep_ovrs[i]
 
-            # Preserve honest qualifier provenance (#1814, SCHEMA_VERSION = 10):
-            # keep scanner-provided provenance (e.g. source_transform_omits_operator,
-            # log50k_floor_clamped_ge_50000nm, log50k_ceiling_clamped_le_1nm) intact
-            # rather than conflating omitted interior operators with reported "=".
-            raw_qprov = qprovs_in[i] or censor_evs_in[i]
-            if raw_qprov:
-                qprov_out: str | None = raw_qprov
-            elif ineqs[i] in {">", ">=", "<", "<="} or raw_quals[i] in {">", ">=", "<", "<="}:
+            raw_op = op_raw_qs[i]
+            mrel = op_rels[i]
+            op_st = op_statuses[i]
+            qual = op_res_qs[i]
+
+            # Convert submitted raw value and both interval bounds together using the
+            # exact same unit-conversion scale (#1837).
+            raw_val_conv = (qv * scale) if qv is not None else None
+            v_lo_conv = (op_vlos[i] * scale) if op_vlos[i] is not None else None
+            v_hi_conv = (op_vhis[i] * scale) if op_vhis[i] is not None else None
+            lo_inc = op_lo_incs[i]
+            hi_inc = op_hi_incs[i]
+
+            # Qualitative-only binary rows carry no numeric concentration in source.
+            if ep == "qualitative_binding" and unit == "binary":
+                mrel = "unavailable"
+                qual = "=" if val is not None else ""
+                v_lo_conv = None
+                v_hi_conv = None
+                lo_inc = None
+                hi_inc = None
+                raw_val_conv = None
+            elif mrel in {"interval", "ordinal", "conflict"}:
+                # Never expose a band edge or conflict as a point value to legacy readers (#1837, #1838).
+                val = None
+            elif mrel == "upper_bound":
+                val = v_hi_conv
+            elif mrel == "lower_bound":
+                val = v_lo_conv
+
+            is_blod = mrel in {"upper_bound", "lower_bound"} and val is not None
+            lod_v = val if is_blod else None
+
+            # Preserve honest qualifier provenance (#1814, #1837, SCHEMA_VERSION >= 10).
+            # Only inherit censoring_evidence_status when it is already a canonical
+            # QUALIFIER_PROVENANCE_VALUES token (legacy netmhciipan43 bundles); non-canonical
+            # censoring labels like "explicit_source_operator" (Jappe / PMC stability) fall
+            # through to reported_exact / reported_inequality based on raw_op.
+            raw_qprov = qprovs_in[i] or (
+                censor_evs_in[i] if censor_evs_in[i] in QUALIFIER_PROVENANCE_VALUES else ""
+            )
+            if mrel == "conflict":
+                qprov_out: str | None = "conflict_unresolved"
+            elif op_st == "reviewed" and mrel in {"interval", "ordinal"}:
+                qprov_out = "source_reviewed_interval"
+            elif op_st == "reviewed":
+                qprov_out = "source_reviewed_operator"
+            elif raw_qprov:
+                qprov_out = raw_qprov
+            elif raw_op in {">", ">=", "<", "<="}:
                 qprov_out = "reported_inequality"
-            elif ineqs[i] == "=" or raw_quals[i] == "=":
+            elif raw_op == "=":
                 qprov_out = "reported_exact"
-            elif val is not None and ep != "qualitative_binding":
+            elif qv is not None and ep != "qualitative_binding":
                 qprov_out = "unreported_in_source_table"
             else:
                 qprov_out = None
+
+            sref_id = _resolve_source_reference_id(ref_iris[i], pm, sub_ids[i])
+            row_alleles = [mhc_id_to_allele[mid] for mid in mids if mid in mhc_id_to_allele]
+            proto_id = protocol_matcher.match(
+                pmid=pm,
+                assay_method=methods[i],
+                endpoint=ep,
+                mhc_class=mhc_cls,
+                alleles=row_alleles,
+            )
+
+            rel_counts[mrel] += 1
+            rev_status_counts[op_st] += 1
+            qprov_counts[qprov_out or "none"] += 1
+            if sref_id:
+                n_with_ref_id += 1
+                distinct_ref_ids.add(sref_id)
+            if pm is None and ref_iris[i].strip():
+                n_nopmid_with_ref_iri += 1
+                distinct_nopmid_ref_iris.add(ref_iris[i].strip())
+            if proto_id:
+                n_with_protocol_id += 1
 
             oid = next(obs_counter)
             pf_seq = _resolve_proforma_cached(pep, mods[i], ptm_cache)
@@ -5989,9 +6270,23 @@ def _stream_binding_to_pmhc(
             qualifiers.append(qual)
             units_out.append(unit)
             is_blods.append(is_blod)
-            lod_vals.append(val if is_blod else None)
+            lod_vals.append(lod_v)
             rev_stats.append(rev)
             qual_provs_out.append(qprov_out)
+            meas_rels_out.append(mrel)
+            val_lowers_out.append(v_lo_conv)
+            val_uppers_out.append(v_hi_conv)
+            lo_incs_out.append(lo_inc)
+            hi_incs_out.append(hi_inc)
+            raw_vals_out.append(raw_val_conv)
+            raw_quals_out.append(raw_op)
+            prov_quals_out.append(op_prov_qs[i])
+            op_rev_stats_out.append(op_st)
+            op_revs_out.append(op_revisions[i])
+            op_evs_out.append(op_evidences[i])
+            src_cats_out.append(op_src_cats[i])
+            src_ref_ids_out.append(sref_id)
+            proto_ids_out.append(proto_id)
             _record_peptide_species(peptides_by_species, pep, sorgs[i], samples.row(sid))
 
             if disposition_tracker is not None:
@@ -6000,7 +6295,12 @@ def _stream_binding_to_pmhc(
                     excl_reason = "non_peptide_ligand"
                 elif not pep:
                     excl_reason = "empty_peptide"
-                elif val is None:
+                elif (
+                    val is None
+                    and v_lo_conv is None
+                    and v_hi_conv is None
+                    and mrel not in {"interval", "ordinal"}
+                ):
                     excl_reason = "missing_quantitative_value"
                 pair_k = (pep, constructs[i] or asets[i] or mrests[i])
                 if src == NETMHCIIPAN43_BA_DATASET:
@@ -6084,12 +6384,45 @@ def _stream_binding_to_pmhc(
                 pa.array(lod_vals, type=pa.float64()),
                 pa.array(rev_stats, type=pa.string()),
                 pa.array(qual_provs_out, type=pa.string()),
+                pa.array(meas_rels_out, type=pa.string()),
+                pa.array(val_lowers_out, type=pa.float64()),
+                pa.array(val_uppers_out, type=pa.float64()),
+                pa.array(lo_incs_out, type=pa.bool_()),
+                pa.array(hi_incs_out, type=pa.bool_()),
+                pa.array(raw_vals_out, type=pa.float64()),
+                pa.array(raw_quals_out, type=pa.string()),
+                pa.array(prov_quals_out, type=pa.string()),
+                pa.array(op_rev_stats_out, type=pa.string()),
+                pa.array(op_revs_out, type=pa.string()),
+                pa.array(op_evs_out, type=pa.string()),
+                pa.array(src_cats_out, type=pa.string()),
+                pa.array(src_ref_ids_out, type=pa.string()),
+                pa.array(proto_ids_out, type=pa.string()),
             ],
             schema=PMHC_ASSAYS_SCHEMA,
         )
         writer.write(tbl)
         n_emitted += n
         del df, tbl
+    if resolution_stats is not None:
+        resolution_stats["measurement_resolution"] = {
+            "n_binding_rows": n_emitted,
+            "by_measurement_relation": dict(sorted(rel_counts.items())),
+            "by_operator_review_status": dict(sorted(rev_status_counts.items())),
+            "by_qualifier_provenance": dict(sorted(qprov_counts.items())),
+        }
+        resolution_stats["reference_provenance"] = {
+            "n_binding_rows": n_emitted,
+            "n_with_source_reference_id": n_with_ref_id,
+            "n_distinct_source_reference_ids": len(distinct_ref_ids),
+            "n_missing_pmid_with_reference_iri": n_nopmid_with_ref_iri,
+            "n_distinct_missing_pmid_reference_iris": len(distinct_nopmid_ref_iris),
+            "n_with_protocol_id": n_with_protocol_id,
+            "study_id_fallback_note": (
+                "samples.study_id='pmhc:<source>' is a source-level placeholder when pmid is absent; "
+                "use pmhc_assays.source_reference_id and protocol_id for reference-level grouping (#1839)."
+            ),
+        }
     return n_emitted
 
 
@@ -6403,6 +6736,7 @@ def _stream_processing_assays(
 
         rids = _df_str_col(df, "assay_record_id")
         ds_l = _df_str_col(df, "dataset_id")
+        dois = _df_str_col(df, "doi")
         pmids = [parse_pmid(v) for v in df["pmid"].tolist()] if "pmid" in df.columns else [None] * n
         slabels = _df_str_col(df, "study_label")
         pways = _df_str_col(df, "processing_pathway")
@@ -6673,6 +7007,23 @@ def _stream_processing_assays(
                 b_rec["unit"].append(qunits[i])
             elif is_pmhc:
                 pmhc_ep = "ic50" if ep == "mhc_binding_ic50" else (ep or "cell_free_pmhc_loading")
+                q_tok = (quals[i] or "=").strip()
+                if q_tok in {"<", "<="} and val is not None:
+                    pa_rel = "upper_bound"
+                    pa_vlo, pa_vhi = None, val
+                    pa_lo_inc, pa_hi_inc = None, (q_tok == "<=")
+                elif q_tok in {">", ">="} and val is not None:
+                    pa_rel = "lower_bound"
+                    pa_vlo, pa_vhi = val, None
+                    pa_lo_inc, pa_hi_inc = (q_tok == ">="), None
+                elif val is not None:
+                    pa_rel = "exact"
+                    pa_vlo, pa_vhi = None, None
+                    pa_lo_inc, pa_hi_inc = None, None
+                else:
+                    pa_rel = "unavailable"
+                    pa_vlo, pa_vhi = None, None
+                    pa_lo_inc, pa_hi_inc = None, None
                 b_pmhc["obs_id"].append(oid)
                 b_pmhc["sample_id"].append(sid)
                 b_pmhc["peptide"].append(pep)
@@ -6682,13 +7033,23 @@ def _stream_processing_assays(
                 b_pmhc["training_set_overlap"].append(ov_flags[i])
                 b_pmhc["endpoint"].append(pmhc_ep)
                 b_pmhc["value"].append(val)
-                b_pmhc["qualifier"].append(quals[i] or "=")
+                b_pmhc["qualifier"].append(q_tok)
                 b_pmhc["unit"].append(
                     qunits[i] or ("enrichment" if enr_scores[i] is not None else "")
                 )
                 b_pmhc["is_below_lod"].append(is_blod)
                 b_pmhc["lod_value"].append(lod_v)
                 b_pmhc["unit_review_status"].append("verified")
+                b_pmhc["measurement_relation"].append(pa_rel)
+                b_pmhc["value_lower"].append(pa_vlo)
+                b_pmhc["value_upper"].append(pa_vhi)
+                b_pmhc["lower_inclusive"].append(pa_lo_inc)
+                b_pmhc["upper_inclusive"].append(pa_hi_inc)
+                b_pmhc["raw_value"].append(val)
+                b_pmhc["raw_qualifier"].append(quals[i].strip())
+                b_pmhc["source_reference_id"].append(
+                    _resolve_source_reference_id("", pmids[i], "", doi=dois[i])
+                )
             else:
                 sub_pid: int | None = None
                 if sub_seqs[i]:
@@ -6785,6 +7146,20 @@ def _stream_processing_assays(
                         pa.array(b_pmhc["lod_value"], type=pa.float64()),
                         pa.array(b_pmhc["unit_review_status"], type=pa.string()),
                         pa.array(pmhc_qprovs, type=pa.string()),
+                        pa.array(b_pmhc["measurement_relation"], type=pa.string()),
+                        pa.array(b_pmhc["value_lower"], type=pa.float64()),
+                        pa.array(b_pmhc["value_upper"], type=pa.float64()),
+                        pa.array(b_pmhc["lower_inclusive"], type=pa.bool_()),
+                        pa.array(b_pmhc["upper_inclusive"], type=pa.bool_()),
+                        pa.array(b_pmhc["raw_value"], type=pa.float64()),
+                        pa.array(b_pmhc["raw_qualifier"], type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array(["unreviewed"] * m, type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
+                        pa.array(b_pmhc["source_reference_id"], type=pa.string()),
+                        pa.array([""] * m, type=pa.string()),
                     ],
                     schema=PMHC_ASSAYS_SCHEMA,
                 )
@@ -9215,6 +9590,7 @@ def build_release(
 
         ts = time.perf_counter()
         disposition_tracker = _BindingSourceDispositionTracker()
+        pmhc_resolution_stats: dict[str, Any] = {}
         if resolved_bundle is not None:
             n_ms = _stream_bundle_mhc_ms(
                 ms_path=resolved_bundle / "mhc_ligand_ms_observations.parquet",
@@ -9244,6 +9620,7 @@ def build_release(
                 writer=pmhc_writer,
                 samples=samples,
                 mhc_builder=mhc_builder,
+                mhc_id_to_allele=mhc_id_to_allele,
                 pmid_to_year=pmid_to_year,
                 overlap_index=overlap_index,
                 obs_counter=obs_counter,
@@ -9251,6 +9628,7 @@ def build_release(
                 ptm_cache=ptm_cache,
                 contrast_records=contrast_records,
                 disposition_tracker=disposition_tracker,
+                resolution_stats=pmhc_resolution_stats,
             )
             _log(f"streamed binding/stability: {n_bind:,} rows")
             other_counts = _stream_bundle_other_assays(
@@ -9624,6 +10002,12 @@ def build_release(
             }
         if binding_disposition_meta is not None:
             metadata["binding_source_disposition"] = binding_disposition_meta
+        if "measurement_resolution" in pmhc_resolution_stats:
+            metadata["pmhc_measurement_resolution_summary"] = pmhc_resolution_stats[
+                "measurement_resolution"
+            ]
+        if "reference_provenance" in pmhc_resolution_stats:
+            metadata["pmhc_reference_provenance"] = pmhc_resolution_stats["reference_provenance"]
         if paired_comp_stats:
             metadata["paired_comparisons_summary"] = paired_comp_stats
         manifest = write_release(
