@@ -473,6 +473,7 @@ ASSAY_MECHANISM_VALUES: frozenset[str] = frozenset(
         "in_vivo_skin_test",
         "direct_biophysical_binding",
         "competitive_binding",
+        "peptide_microarray",
         "yeast_display_sort",
         "phage_display_panning",
         "proteasome_digest",

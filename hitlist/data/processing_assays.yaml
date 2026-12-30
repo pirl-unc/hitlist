@@ -3076,3 +3076,105 @@ studies:
       right-censored '>' non-binders) measured via competitive R9L-FITC fluorescence polarization
       on Sf9 microsomes expressing mouse TAP1/TAP2 (calibrated to KD(R9L) = 400 nM, matching
       peters_2003_tap_affinity DS613) (#1710).
+
+  - dataset_id: osterbye_2020_class2_microarray
+    pmid: 32482711
+    doi: "10.4049/jimmunol.2000224"
+    study_label: "Østerbye 2020 — High-density recombinant HLA-DRB1*01:01 & DRB1*03:01 peptide microarray"
+    stage: "stage_6_mhc_binding"
+    processing_pathway: "purified_mhc_binding"
+    active_machinery:
+      - HLA-DRA*01:01
+      - HLA-DRB1*01:01
+      - HLA-DRB1*03:01
+    absent_machinery:
+      - CD74
+      - ERAP1
+      - ERAP2
+      - HLA-DM
+      - HLA-DO
+      - TAP1
+      - TAP2
+      - TAPBP
+      - TAPBPR
+      - cathepsins
+      - endolysosomal_proteases
+      - proteasome
+    mhc_construct: "soluble_recombinant"
+    extraction_method: "purified_in_vitro"
+    acquisition_mode: "non_ms"
+    ms1_resolution_tier: "non_ms"
+    prep_protocol: "peparray_16439_de_novo_refolding_innoscan900_534nm"
+    organism_name: "Homo sapiens"
+    source_organism: "synthetic"
+    mhc_species: "Homo sapiens"
+    mhc_class: "II"
+    source_accessions:
+      - PMC7313418
+      - zenodo:3978922
+      - dryad:10.5061/dryad.tqjq2bvvv
+    mirror_accessions:
+      - zenodo:3978922
+      - dryad:10.5061/dryad.tqjq2bvvv
+    shared_peptide_library_id: "schafer_n_buus_random_13mer_peparray_16439"
+    shared_peptide_library_pmids:
+      - 32482711
+      - 32903714
+    aggregation_rule: "spot_level_unaggregated"
+    comparability_groups:
+      array_16439_DRB1_0101: >
+        Within-slide relative 8-bit fluorescence for de novo refolded recombinant
+        HLA-DRA*01:01/DRB1*01:01 (500 nM, Schafer-N PepArray 16439, InnoScan 900 at
+        534 nm / 1 um). Directly comparable across spots on the same slide; do not
+        equate raw AU across slides/alleles or to nM IC50/KD binding affinities.
+      array_16439_DRB1_0301: >
+        Within-slide relative 8-bit fluorescence for de novo refolded recombinant
+        HLA-DRA*01:01/DRB1*03:01 (500 nM, Schafer-N PepArray 16439, InnoScan 900 at
+        534 nm / 1 um). Directly comparable across spots on the same slide; do not
+        equate raw AU across slides/alleles or to nM IC50/KD binding affinities.
+    endpoints:
+      - peptide_microarray_fluorescence
+    ingestion_status: "ingestible"
+    license_status: "cc0_1_0"
+    source_assets:
+      - filename: "HD_Peptide_array_16439.DRB1_0101.txt"
+        role: "osterbye_2020_drb1_0101_peparray_spots"
+        url: "https://zenodo.org/api/records/3978922/files/HD_Peptide_array_16439.DRB1_0101.txt/content"
+        mirror_urls:
+          - "https://datadryad.org/api/v2/files/306333/download"
+        sha256: "cb7af3d78d9f02cccfbcd9db48a2ce94db117977279e5e1ca6c7959a3bbdcb1c"
+        md5: "06d81cd90b063f795dc4cf0ebb6f5f8a"
+        size_bytes: 11915110
+      - filename: "HD-peptide_array_16439.DRB1_0301.txt"
+        role: "osterbye_2020_drb1_0301_peparray_spots"
+        url: "https://zenodo.org/api/records/3978922/files/HD-peptide_array_16439.DRB1_0301.txt/content"
+        mirror_urls:
+          - "https://datadryad.org/api/v2/files/306334/download"
+        sha256: "cea176829855322637c4223aee8fc2fad8649ae4414c68d4d67b7c4a9a77c9a4"
+        md5: "be24c896d26c5900f12bafbe32402fd2"
+        size_bytes: 11915109
+    lod_notes: >
+      Relative 8-bit PepArray fluorescence intensity (au_8bit_fluorescence, [0, 255]; max
+      observed 227 on DRB1*01:01 and 156 on DRB1*03:01) with no absolute nM LoD/LLOQ
+      calibration (lod_basis='not_applicable'). Raw '-0001' (-1) occurs on 22 spots in
+      DRB1*01:01 and 6 spots in DRB1*03:01 (0 shared coordinates across slides; sibling
+      replicates of the same peptide on the same slide measure normal intensities) and is
+      an image-QC invalid-spot sentinel encoded as value_status='failed_qc', quant_value=NaN,
+      quant_raw='-0001' — never log-transformed or treated as a negative fluorescence reading.
+      Raw '00000' (0, 3 spots on DRB1*03:01 whose sibling replicates read 0-1 AU) is a genuine
+      observed 8-bit zero encoded as value_status='zero_reported', quant_value=0.0,
+      quant_raw='00000' (distinct from missing, failed_qc, and below_lod) (#1841).
+    notes: >
+      Østerbye et al., J. Immunol. 2020 (PMID 32482711, PMC7313418, DOI
+      10.4049/jimmunol.2000224). Public CC0-1.0 spot-level deposit hosted identically on
+      Zenodo record 3978922 and Dryad doi:10.5061/dryad.tqjq2bvvv (verified byte-for-byte
+      identical SHA-256 across both mirrors; mirrors resolve to one canonical dataset and
+      never double-import). Each slide assays 191,406 physical spots across 12 sectors
+      comprising 63,798 distinct random synthetic 13-mers (63,794 sequences spotted 3x and
+      4 sequences — VIAPTARENGESI, ELTNYLEKRADIL, YGCDDCQLVCPWN, AALKDVCTTANPR — spotted 6x
+      across two sectors). Preserves every spot row unaggregated (spot_level_unaggregated)
+      with exact slide, sector, row, col, group, and replicate identity so downstream models
+      never double-count aggregates alongside constituent spots. Distinct from Wendorff 2020
+      (PMID 32903714, HLA-DP binary microarray, #1190): never used to backfill Wendorff's
+      absent quantitative signals; the 9,010 exact (9,011 I/L-equivalent) shared 13-mers are
+      protected against cross-split leakage via shared_peptide_library_pmids (#1841).

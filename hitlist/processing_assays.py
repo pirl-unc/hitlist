@@ -443,6 +443,7 @@ ENDPOINT_FAMILY_VALUES: frozenset[str] = frozenset(
         "mhc_surface_stabilization",
         "yeast_display_mhc_binding",
         "mhc_binding_ic50",
+        "peptide_microarray_fluorescence",
         "synthetic_ms1_response",
         "small_molecule_reporter",
         "other",
@@ -2020,6 +2021,7 @@ def _download_verified_asset(
     url: str,
     dest: Path,
     *,
+    mirror_urls: Iterable[str] = (),
     expected_sha256: str | None = None,
     expected_size: int | None = None,
     force: bool = False,
@@ -2034,39 +2036,49 @@ def _download_verified_asset(
         elif expected_size is None or dest.stat().st_size == expected_size:
             return dest
 
-    if verbose:
-        print(f"Fetching {dest.name} from {url} ...")
+    candidate_urls = [url, *(str(u).strip() for u in mirror_urls if str(u or "").strip())]
     tmp = dest.with_name(f".{dest.name}.part")
-    is_ftp = url.lower().startswith(("ftp://", "ftps://"))
     try:
         last_err: Exception | None = None
-        for attempt in range(3):
-            try:
-                if is_ftp:
-                    _download_ftp_to_file(url, tmp, timeout=180.0)
-                else:
-                    req = urllib.request.Request(
-                        url, headers={"User-Agent": "hitlist-processing-assays/1.0"}
-                    )
-                    with urllib.request.urlopen(req, timeout=120) as resp, tmp.open("wb") as out:
-                        while True:
-                            chunk = resp.read(1 << 20)
-                            if not chunk:
-                                break
-                            out.write(chunk)
+        for cand_url in candidate_urls:
+            if verbose:
+                print(f"Fetching {dest.name} from {cand_url} ...")
+            is_ftp = cand_url.lower().startswith(("ftp://", "ftps://"))
+            url_err: Exception | None = None
+            for attempt in range(3):
+                try:
+                    if is_ftp:
+                        _download_ftp_to_file(cand_url, tmp, timeout=180.0)
+                    else:
+                        req = urllib.request.Request(
+                            cand_url, headers={"User-Agent": "hitlist-processing-assays/1.0"}
+                        )
+                        with (
+                            urllib.request.urlopen(req, timeout=120) as resp,
+                            tmp.open("wb") as out,
+                        ):
+                            while True:
+                                chunk = resp.read(1 << 20)
+                                if not chunk:
+                                    break
+                                out.write(chunk)
+                    url_err = None
+                    break
+                except (
+                    urllib.error.HTTPError,
+                    urllib.error.URLError,
+                    TimeoutError,
+                    *ftplib.all_errors,
+                ) as exc:
+                    url_err = exc
+                    if isinstance(exc, urllib.error.HTTPError) and exc.code < 500:
+                        break
+                    if attempt < 2:
+                        time.sleep(2.0 * (attempt + 1))
+            if url_err is None:
                 last_err = None
                 break
-            except (
-                urllib.error.HTTPError,
-                urllib.error.URLError,
-                TimeoutError,
-                *ftplib.all_errors,
-            ) as exc:
-                if isinstance(exc, urllib.error.HTTPError) and exc.code < 500:
-                    raise
-                last_err = exc
-                if attempt < 2:
-                    time.sleep(2.0 * (attempt + 1))
+            last_err = url_err
         if last_err is not None:
             raise last_err
         if expected_size is not None and not allow_unverified_checksum:
@@ -2195,6 +2207,7 @@ def fetch_processing_assay_sources(
                 _download_verified_asset(
                     spec["url"],
                     ds_dir / spec["filename"],
+                    mirror_urls=spec.get("mirror_urls") or (),
                     expected_sha256=spec.get("sha256"),
                     expected_size=spec.get("size_bytes"),
                     force=force,
@@ -2203,6 +2216,46 @@ def fetch_processing_assay_sources(
                 )
         resolved[ds_id] = ds_dir
     return resolved
+
+
+def resolve_processing_assay_mirror_source(identifier: str) -> str | None:
+    """Resolve a source URL, mirror URL, accession, DOI, or SHA-256 to one canonical ``dataset_id``.
+
+    Ensures mirrored repositories (e.g., Zenodo record ``3978922`` and Dryad
+    ``doi:10.5061/dryad.tqjq2bvvv`` for Østerbye 2020, #1841) collapse to a single
+    canonical source instead of double-importing.
+    """
+    token = str(identifier or "").strip()
+    if not token:
+        return None
+    low = token.lower()
+    norm_doi = re.sub(r"^(?:https?://(?:dx\.)?doi\.org/|doi:|dryad:)", "", low).strip()
+    registry = load_processing_assays_registry()
+    for ds_id, entry in registry.items():
+        if low == ds_id.lower():
+            return ds_id
+        for acc in (
+            *(entry.get("source_accessions") or ()),
+            *(entry.get("mirror_accessions") or ()),
+        ):
+            acc_low = str(acc or "").strip().lower()
+            if not acc_low:
+                continue
+            acc_norm = re.sub(r"^(?:dryad:|zenodo:|doi:)", "", acc_low)
+            if low == acc_low or (norm_doi and norm_doi in (acc_low, acc_norm)):
+                return ds_id
+        entry_doi = str(entry.get("doi") or "").strip().lower()
+        if entry_doi and (low == entry_doi or norm_doi == entry_doi):
+            return ds_id
+        for spec in entry.get("source_assets") or ():
+            sha = str(spec.get("sha256") or "").strip().lower()
+            if sha and low == sha:
+                return ds_id
+            urls = [str(spec.get("url") or "").strip().lower()]
+            urls.extend(str(u or "").strip().lower() for u in (spec.get("mirror_urls") or ()) if u)
+            if low in urls:
+                return ds_id
+    return None
 
 
 def parse_peters_ds613_tap_table(xlsx_path: str | Path) -> pd.DataFrame:
@@ -8452,6 +8505,378 @@ def parse_burgevin_2008_mouse_tap(xls_path: str | Path) -> pd.DataFrame:
     return _finalize_processing_assays_frame(pd.DataFrame(rows))
 
 
+_OSTERBYE_2020_SLIDE_SPECS: dict[str, dict[str, str]] = {
+    "DRB1*01:01": {
+        "allele_set": "HLA-DRA*01:01/DRB1*01:01",
+        "active_machinery": "HLA-DRA*01:01;HLA-DRB1*01:01",
+        "arm_id": "array_16439_DRB1_0101",
+        "slide_id": "HD_Peptide_array_16439.DRB1_0101",
+        "short_code": "DRB1_0101",
+        "canonical_filename": "HD_Peptide_array_16439.DRB1_0101.txt",
+    },
+    "DRB1*03:01": {
+        "allele_set": "HLA-DRA*01:01/DRB1*03:01",
+        "active_machinery": "HLA-DRA*01:01;HLA-DRB1*03:01",
+        "arm_id": "array_16439_DRB1_0301",
+        "slide_id": "HD-peptide_array_16439.DRB1_0301",
+        "short_code": "DRB1_0301",
+        "canonical_filename": "HD-peptide_array_16439.DRB1_0301.txt",
+    },
+}
+_OSTERBYE_HEADER_ALLELE_RE = re.compile(r"DRB1[:*_]?(\d{2})[:_]?(\d{2})", re.IGNORECASE)
+_OSTERBYE_CANONICAL_AA_RE = re.compile(r"^[ACDEFGHIKLMNPQRSTVWY]+$")
+
+
+def _infer_osterbye_allele_key(path: Path, first_comment_line: str) -> str:
+    for text in (first_comment_line, path.name):
+        m = _OSTERBYE_HEADER_ALLELE_RE.search(text)
+        if m is not None:
+            key = f"DRB1*{m.group(1)}:{m.group(2)}"
+            if key in _OSTERBYE_2020_SLIDE_SPECS:
+                return key
+    raise ValueError(
+        f"Could not determine Østerbye 2020 HLA-DRB1 allele from header {first_comment_line!r} "
+        f"or filename {path.name!r}"
+    )
+
+
+def parse_osterbye_2020_class2_microarray(
+    source: str | Path | Iterable[str | Path],
+) -> pd.DataFrame:
+    """Parse Østerbye et al. 2020 (PMID 32482711, PMC7313418) Class II peptide microarray spots (#1841).
+
+    Ingests the CC0-1.0 high-density PepArray 16439 spot files (Zenodo ``3978922`` /
+    Dryad ``doi:10.5061/dryad.tqjq2bvvv``) as an unaggregated relative 8-bit fluorescence
+    assay (``endpoint='peptide_microarray_fluorescence'``, ``quant_unit='au_8bit_fluorescence'``):
+
+    - Deduplicates identical-SHA-256 mirror copies (Zenodo + Dryad) into one canonical import
+      and rejects conflicting payloads claiming the same slide/allele.
+    - Preserves every physical spot row (191,406 per slide: 63,794 sequences spotted 3x and
+      4 sequences spotted 6x across sectors) with slide, sector, row, col, group, design copy
+      count, and 1-based replicate identity.
+    - Distinguishes image-QC flagged ``-0001`` (``-1``) spots (``value_status='failed_qc'``,
+      ``quant_value=NaN``, raw string preserved in ``quant_raw`` — never log-transformed),
+      genuine ``00000`` (``0``) signals (``value_status='zero_reported'``, ``quant_value=0.0``),
+      blank/missing cells (``value_status='missing'``), and positive 8-bit signals (``observed``).
+    - Distinct from Wendorff 2020 (PMID 32903714, HLA-DP binary microarray); never backfills
+      Wendorff's absent quantitative signals.
+    """
+    if isinstance(source, (str, Path)):
+        src_path = Path(source)
+        if src_path.is_dir():
+            cand_paths = sorted(
+                p for p in src_path.iterdir() if p.is_file() and p.suffix.lower() == ".txt"
+            )
+        elif src_path.is_file():
+            cand_paths = [src_path]
+        else:
+            raise FileNotFoundError(f"Østerbye 2020 microarray source not found: {src_path}")
+    else:
+        cand_paths = []
+        for item in source:
+            p = Path(item)
+            if p.is_dir():
+                cand_paths.extend(
+                    sorted(f for f in p.iterdir() if f.is_file() and f.suffix.lower() == ".txt")
+                )
+            elif p.is_file():
+                cand_paths.append(p)
+            else:
+                raise FileNotFoundError(f"Østerbye 2020 microarray source file not found: {p}")
+
+    if not cand_paths:
+        raise FileNotFoundError("No Østerbye 2020 microarray .txt spot files found")
+
+    reg = load_processing_assays_registry().get("osterbye_2020_class2_microarray", {})
+    pmid = int(reg.get("pmid", 32482711))
+    doi = str(reg.get("doi") or "10.4049/jimmunol.2000224")
+    study_label = str(
+        reg.get("study_label")
+        or "Østerbye 2020 — High-density recombinant HLA-DRB1*01:01 & DRB1*03:01 peptide microarray"
+    )
+    source_accession = ";".join(
+        str(a)
+        for a in (
+            reg.get("source_accessions")
+            or ("PMC7313418", "zenodo:3978922", "dryad:10.5061/dryad.tqjq2bvvv")
+        )
+    )
+    absent_mach = normalize_machinery_tokens(
+        reg.get("absent_machinery")
+        or (
+            "CD74",
+            "ERAP1",
+            "ERAP2",
+            "HLA-DM",
+            "HLA-DO",
+            "TAP1",
+            "TAP2",
+            "TAPBP",
+            "TAPBPR",
+            "cathepsins",
+            "endolysosomal_proteases",
+            "proteasome",
+        )
+    )
+    url_by_fname = {
+        str(spec.get("filename") or ""): str(spec.get("url") or "")
+        for spec in (reg.get("source_assets") or ())
+    }
+
+    # Deduplicate mirror files by content SHA-256 and allele key (fail closed on conflict).
+    selected_by_allele: dict[str, tuple[Path, str]] = {}
+    for p in cand_paths:
+        sha = _sha256_file(p)
+        first_comment = ""
+        with p.open("r", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                s = line.strip()
+                if s.startswith("#") and not s.lower().startswith("#signal"):
+                    first_comment = s
+                    break
+        allele_key = _infer_osterbye_allele_key(p, first_comment)
+        prev = selected_by_allele.get(allele_key)
+        if prev is not None:
+            prev_path, prev_sha = prev
+            if prev_sha == sha:
+                # Byte-identical mirror copy (e.g. Zenodo + Dryad) -> resolve to one canonical source.
+                continue
+            raise ValueError(
+                f"Conflicting Østerbye 2020 files for {allele_key}: {prev_path.name} "
+                f"(sha256={prev_sha[:12]}...) vs {p.name} (sha256={sha[:12]}...)"
+            )
+        selected_by_allele[allele_key] = (p, sha)
+
+    col_data: dict[str, list[Any]] = {
+        "assay_record_id": [],
+        "dataset_id": [],
+        "pmid": [],
+        "doi": [],
+        "study_label": [],
+        "source_accession": [],
+        "source_file": [],
+        "source_locator": [],
+        "source_url": [],
+        "source_sha256": [],
+        "processing_pathway": [],
+        "active_machinery": [],
+        "absent_machinery": [],
+        "mhc_construct": [],
+        "mhc_construct_architecture": [],
+        "grooves_on_same_chain": [],
+        "peptide_covalently_tethered": [],
+        "extraction_method": [],
+        "organism_name": [],
+        "source_organism": [],
+        "mhc_species": [],
+        "mhc_groove_species": [],
+        "mhc_stalk_species": [],
+        "mhc_class": [],
+        "mhc_allele_set": [],
+        "contrast_group_id": [],
+        "arm_id": [],
+        "control_arm_id": [],
+        "perturbation_mode": [],
+        "analyte_concentration_um": [],
+        "analyte_concentration_raw": [],
+        "analyte_concentration_unit_raw": [],
+        "peptide": [],
+        "acquisition_mode": [],
+        "ms1_resolution_tier": [],
+        "prep_protocol": [],
+        "ms_id_evidence": [],
+        "endpoint": [],
+        "assay_method": [],
+        "quant_value": [],
+        "quant_raw": [],
+        "quant_unit": [],
+        "qualifier": [],
+        "value_status": [],
+        "lod_basis": [],
+        "replicate_id": [],
+        "eligibility_status": [],
+        "source_conflict_note": [],
+    }
+
+    for allele_key in sorted(selected_by_allele):
+        path, sha = selected_by_allele[allele_key]
+        spec = _OSTERBYE_2020_SLIDE_SPECS[allele_key]
+        canonical_fname = spec["canonical_filename"]
+        canonical_url = url_by_fname.get(canonical_fname, "")
+        slide_id = spec["slide_id"]
+        arm_id = spec["arm_id"]
+        short_code = spec["short_code"]
+        allele_set = spec["allele_set"]
+        active_mach = spec["active_machinery"]
+
+        # Pass 1: parse spots, validate uniqueness of physical coordinates, count design copies.
+        parsed_spots: list[tuple[str, str, int, int, int, str]] = []
+        pep_totals: dict[str, int] = {}
+        seen_coords: set[tuple[int, int, int]] = set()
+        with path.open("r", encoding="utf-8", errors="replace") as fh:
+            for line_no, raw_line in enumerate(fh, start=1):
+                line = raw_line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                parts = raw_line.rstrip("\r\n").split("\t")
+                if len(parts) < 5:
+                    raise ValueError(
+                        f"{path.name}:{line_no} expected >=5 tab-separated fields, got {len(parts)}"
+                    )
+                raw_sig = parts[0].strip()
+                pep = parts[1].strip().upper()
+                if not _OSTERBYE_CANONICAL_AA_RE.match(pep):
+                    raise ValueError(f"{path.name}:{line_no} invalid non-canonical peptide {pep!r}")
+                sec_i = int(parts[2].strip())
+                row_i = int(parts[3].strip())
+                col_i = int(parts[4].strip())
+                coord = (sec_i, row_i, col_i)
+                if coord in seen_coords:
+                    raise ValueError(
+                        f"{path.name}:{line_no} duplicate physical spot coordinate {coord}"
+                    )
+                seen_coords.add(coord)
+                grp_clean = (parts[5].strip() if len(parts) > 5 else "").rstrip("]").strip()
+                parsed_spots.append((raw_sig, pep, sec_i, row_i, col_i, grp_clean))
+                pep_totals[pep] = pep_totals.get(pep, 0) + 1
+
+        if not parsed_spots:
+            raise ValueError(f"{path.name} contained 0 microarray spot rows")
+
+        n_spots = len(parsed_spots)
+        pep_seen: dict[str, int] = {}
+
+        # Extend constant columns in bulk for speed on 382k spots.
+        col_data["dataset_id"].extend(["osterbye_2020_class2_microarray"] * n_spots)
+        col_data["pmid"].extend([pmid] * n_spots)
+        col_data["doi"].extend([doi] * n_spots)
+        col_data["study_label"].extend([study_label] * n_spots)
+        col_data["source_accession"].extend([source_accession] * n_spots)
+        col_data["source_file"].extend([canonical_fname] * n_spots)
+        col_data["source_url"].extend([canonical_url] * n_spots)
+        col_data["source_sha256"].extend([sha] * n_spots)
+        col_data["processing_pathway"].extend(["purified_mhc_binding"] * n_spots)
+        col_data["active_machinery"].extend([active_mach] * n_spots)
+        col_data["absent_machinery"].extend([absent_mach] * n_spots)
+        col_data["mhc_construct"].extend(["soluble_recombinant"] * n_spots)
+        col_data["mhc_construct_architecture"].extend(["native_class2_heterodimer"] * n_spots)
+        col_data["grooves_on_same_chain"].extend([False] * n_spots)
+        col_data["peptide_covalently_tethered"].extend([False] * n_spots)
+        col_data["extraction_method"].extend(["purified_in_vitro"] * n_spots)
+        col_data["organism_name"].extend(["Homo sapiens"] * n_spots)
+        col_data["source_organism"].extend(["synthetic"] * n_spots)
+        col_data["mhc_species"].extend(["Homo sapiens"] * n_spots)
+        col_data["mhc_groove_species"].extend(["Homo sapiens"] * n_spots)
+        col_data["mhc_stalk_species"].extend(["Homo sapiens"] * n_spots)
+        col_data["mhc_class"].extend(["II"] * n_spots)
+        col_data["mhc_allele_set"].extend([allele_set] * n_spots)
+        col_data["contrast_group_id"].extend(
+            ["osterbye_2020_array_16439_relative_fluorescence"] * n_spots
+        )
+        col_data["arm_id"].extend([arm_id] * n_spots)
+        col_data["control_arm_id"].extend([""] * n_spots)
+        col_data["perturbation_mode"].extend(["none"] * n_spots)
+        col_data["analyte_concentration_um"].extend([0.5] * n_spots)
+        col_data["analyte_concentration_raw"].extend(["500"] * n_spots)
+        col_data["analyte_concentration_unit_raw"].extend(["nM"] * n_spots)
+        col_data["acquisition_mode"].extend(["non_ms"] * n_spots)
+        col_data["ms1_resolution_tier"].extend(["non_ms"] * n_spots)
+        col_data["prep_protocol"].extend(
+            ["peparray_16439_de_novo_refolding_innoscan900_534nm"] * n_spots
+        )
+        col_data["ms_id_evidence"].extend(["unreported"] * n_spots)
+        col_data["endpoint"].extend(["peptide_microarray_fluorescence"] * n_spots)
+        col_data["assay_method"].extend(["high_density_peptide_microarray_fluorescence"] * n_spots)
+        col_data["quant_unit"].extend(["au_8bit_fluorescence"] * n_spots)
+
+        a_rid = col_data["assay_record_id"].append
+        a_loc = col_data["source_locator"].append
+        a_pep = col_data["peptide"].append
+        a_qv = col_data["quant_value"].append
+        a_qr = col_data["quant_raw"].append
+        a_qual = col_data["qualifier"].append
+        a_vs = col_data["value_status"].append
+        a_lb = col_data["lod_basis"].append
+        a_rep = col_data["replicate_id"].append
+        a_elig = col_data["eligibility_status"].append
+        a_note = col_data["source_conflict_note"].append
+
+        for raw_sig, pep, sec_i, row_i, col_i, grp_clean in parsed_spots:
+            rep_idx = pep_seen.get(pep, 0) + 1
+            pep_seen[pep] = rep_idx
+            design_copies = pep_totals[pep]
+
+            a_rid(
+                f"osterbye2020:{short_code}:s{sec_i:02d}:r{row_i:04d}:c{col_i:04d}:"
+                f"rep{rep_idx}of{design_copies}"
+            )
+            a_loc(
+                f"slide={slide_id};sector={sec_i:02d};row={row_i:04d};col={col_i:04d};"
+                f"group={grp_clean};design_copies={design_copies};agg=spot_level_unaggregated"
+            )
+            a_pep(pep)
+            a_qr(raw_sig)
+            a_rep(f"{arm_id}:rep{rep_idx}_of_{design_copies}")
+
+            sig_low = raw_sig.lower()
+            if not raw_sig or sig_low in {"na", "n/a", "nan", "null", "none"}:
+                a_qv(float("nan"))
+                a_qual("")
+                a_vs("missing")
+                a_lb("unreported_not_detected")
+                a_elig("retained_non_observed")
+                a_note("")
+            else:
+                try:
+                    sig_val = float(raw_sig)
+                except ValueError:
+                    a_qv(float("nan"))
+                    a_qual("")
+                    a_vs("non_numeric")
+                    a_lb("not_applicable")
+                    a_elig("retained_non_observed")
+                    a_note(f"non_numeric_microarray_signal:{raw_sig}")
+                else:
+                    if not math.isfinite(sig_val):
+                        a_qv(float("nan"))
+                        a_qual("")
+                        a_vs("missing")
+                        a_lb("unreported_not_detected")
+                        a_elig("retained_non_observed")
+                        a_note("")
+                    elif sig_val < 0.0:
+                        # Verified image-QC flagged invalid spot sentinel (-0001 -> -1):
+                        # NEVER log-transform or emit as a measured negative fluorescence value.
+                        a_qv(float("nan"))
+                        a_qual("")
+                        a_vs("failed_qc")
+                        a_lb("not_applicable")
+                        a_elig("retained_non_observed")
+                        a_note(
+                            "image_qc_flagged_invalid_spot_sentinel_minus_1"
+                            if sig_val == -1.0
+                            else f"negative_qc_flagged_spot_sentinel:{raw_sig}"
+                        )
+                    elif sig_val == 0.0:
+                        # Verified genuine 8-bit zero fluorescence (00000 -> 0.0), distinct
+                        # from missing, failed_qc, and below_lod.
+                        a_qv(0.0)
+                        a_qual("=")
+                        a_vs("zero_reported")
+                        a_lb("not_applicable")
+                        a_elig("admitted")
+                        a_note("")
+                    else:
+                        a_qv(sig_val)
+                        a_qual("=")
+                        a_vs("observed")
+                        a_lb("not_applicable")
+                        a_elig("admitted")
+                        a_note("")
+
+    return _finalize_processing_assays_frame(pd.DataFrame(col_data))
+
+
 def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered partial-pathway dataset from verified source files."""
     registry = load_processing_assays_registry()
@@ -8596,6 +9021,8 @@ def ingest_processing_assay_dataset(dataset_id: str, source_dir: str | Path) -> 
         if not target.is_file():
             raise FileNotFoundError(f"Burgevin 2008 Table S1 murine TAP table not found: {target}")
         return parse_burgevin_2008_mouse_tap(target)
+    if dataset_id == "osterbye_2020_class2_microarray":
+        return parse_osterbye_2020_class2_microarray(src)
     status = str(registry[dataset_id].get("ingestion_status") or "")
     raise ValueError(
         f"No processing assay ingestion adapter registered for dataset_id={dataset_id!r} "
