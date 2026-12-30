@@ -3210,6 +3210,63 @@ def test_v2_expression_phase2_tier0_mouse_transcript_and_cross_species_guard(tmp
     mf_path.write_text(json.dumps(mf_doc), encoding="utf-8")
     with pytest.raises(ValueError, match="out-of-range sum\\(tpm\\)"):
         verify_release_dir(out_dir, check_hashes=False, check_foreign_keys=True)
+
+    # (b2) protein_coding_subset_of_full_tpm (#1834): 323k TPM across 5k+ protein-coding rows
+    # (e.g. HPA v24 SK-LU-1) fails under full_transcriptome, passes under
+    # protein_coding_subset_of_full_tpm, while 50k and 1.5M still fail even under subset scope.
+    subset_323k = pa.Table.from_arrays(
+        [
+            pa.array(["Mouse:spleen"] * n_fake, type=pa.string()),
+            pa.array(["rna_gene"] * n_fake, type=pa.string()),
+            pa.array(["FAKE_SUBSET"] * n_fake, type=pa.string()),
+            pa.array(["tpm"] * n_fake, type=pa.string()),
+            pa.array([f"ENSMUSG{i:011d}" for i in range(n_fake)], type=pa.string()),
+            pa.array([f"G{i}" for i in range(n_fake)], type=pa.string()),
+            pa.array([""] * n_fake, type=pa.string()),
+            pa.array([""] * n_fake, type=pa.string()),
+            pa.array([64.6] * n_fake, type=pa.float32()),
+            pa.array([64.6] * n_fake, type=pa.float32()),  # sum = 323,000
+            pa.array([float(__import__("math").log2(65.6))] * n_fake, type=pa.float32()),
+            pa.nulls(n_fake, type=pa.float32()),
+            pa.nulls(n_fake, type=pa.float32()),
+        ],
+        schema=EXPRESSION_SCHEMA,
+    )
+    sub_expr = pa.concat_tables([orig_expr, subset_323k])
+    pq.write_table(sub_expr, out_dir / "expression.parquet", compression="zstd")
+    mf_doc["files"]["expression.parquet"]["size_bytes"] = (
+        (out_dir / "expression.parquet").stat().st_size
+    )
+    mf_doc["files"]["expression.parquet"]["n_rows"] = sub_expr.num_rows
+    mf_doc["expression_sources"].pop("FAKE_CAGE", None)
+    mf_doc["expression_sources"]["FAKE_SUBSET"] = {
+        "quantity_type": "tpm",
+        "denominator_scope": "full_transcriptome",
+    }
+    mf_path.write_text(json.dumps(mf_doc), encoding="utf-8")
+    with pytest.raises(ValueError, match="expected 500,000\\.\\.1,150,000"):
+        verify_release_dir(out_dir, check_hashes=False, check_foreign_keys=True)
+
+    mf_doc["expression_sources"]["FAKE_SUBSET"]["denominator_scope"] = (
+        "protein_coding_subset_of_full_tpm"
+    )
+    mf_path.write_text(json.dumps(mf_doc), encoding="utf-8")
+    verify_release_dir(out_dir, check_hashes=False, check_foreign_keys=True)
+
+    # 50k TPM still fails even under protein_coding_subset_of_full_tpm
+    pq.write_table(cage_expr, out_dir / "expression.parquet", compression="zstd")
+    mf_doc["files"]["expression.parquet"]["size_bytes"] = (
+        (out_dir / "expression.parquet").stat().st_size
+    )
+    mf_doc["files"]["expression.parquet"]["n_rows"] = cage_expr.num_rows
+    mf_doc["expression_sources"].pop("FAKE_SUBSET", None)
+    mf_doc["expression_sources"]["FAKE_CAGE"] = {
+        "quantity_type": "tpm",
+        "denominator_scope": "protein_coding_subset_of_full_tpm",
+    }
+    mf_path.write_text(json.dumps(mf_doc), encoding="utf-8")
+    with pytest.raises(ValueError, match="expected 200,000\\.\\.1,150,000"):
+        verify_release_dir(out_dir, check_hashes=False, check_foreign_keys=True)
     mf_doc["expression_sources"].pop("FAKE_CAGE", None)
 
     # Restore clean expression.parquet before testing cross-species leak.
