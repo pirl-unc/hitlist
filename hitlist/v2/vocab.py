@@ -915,6 +915,10 @@ def normalize_assay_detector(raw: str) -> str:
         return "yeast_sequencing"
     if "x_ray" in low or "cryoem" in low or "structural" in low:
         return "x_ray_or_cryoem"
+    if "edman" in low:
+        return "edman_degradation"
+    if "coelut" in low:
+        return "coelution"
     if "surface_plasmon" in low or "spr" in low or "bli" in low or "itc" in low:
         return "spr_bli_itc"
     if "ifng" in low or "ifn-g" in low or "ifn_g" in low or "interferon gamma" in low:

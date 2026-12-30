@@ -511,6 +511,8 @@ ASSAY_DETECTOR_VALUES: frozenset[str] = frozenset(
         "radiometric",
         "spr_bli_itc",
         "x_ray_or_cryoem",
+        "edman_degradation",
+        "coelution",
         "phage_sequencing",
         "yeast_sequencing",
         "nucleic_acid_sequencing",

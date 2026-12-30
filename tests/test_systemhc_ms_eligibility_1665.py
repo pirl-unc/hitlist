@@ -242,7 +242,11 @@ def test_build_observations_routes_systemhc_to_other_assays_preserving_contribut
 
     monkeypatch.setattr(mappings, "build_peptide_mappings", capture_mappings)
 
-    obs_path = builder.build_observations()
+    # Default build_observations() skips legacy systemhc_atlas scan (#1827).
+    assert "systemhc_atlas" not in builder._source_paths()
+    assert "systemhc_atlas" in builder._source_paths(include_systemhc_atlas=True)
+
+    obs_path = builder.build_observations(include_systemhc_atlas=True)
     bundle = obs_path.parent
 
     # Positive MS partition and all positive-MS readers contain ONLY the 2 IEDB rows.

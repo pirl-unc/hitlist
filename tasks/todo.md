@@ -1,5 +1,12 @@
 # Active Hitlist Tasks
 
+## #1827: Opt-In Legacy `systemhc_atlas` Scan, Verified Non-IEDB SysteMHC Promotion & `other_assays.parquet` Migration (2.237.0)
+
+- [x] **Opt-in legacy `systemhc_atlas` scan (`hitlist/builder.py`, `hitlist/cli_build.py`)**: Default `include_systemhc_atlas=False` in `_source_paths()`, `build_observations()`, and `build_mhc_bundle()`, with `--include-systemhc-atlas` CLI flag and updated CLI help snapshot.
+- [x] **Verified non-IEDB SysteMHC Atlas cohort promotion (`hitlist/data/systemhc_promoted_cohorts.yaml`, `hitlist/data/ms_acquisition.yaml`, `hitlist/data/reference_mhc_genotypes.yaml`, `hitlist/systemhc_atlas.py`, `hitlist/v2/collate.py`)**: Promote 17 verified samples across Mommen 2016 (`SYSMHC00015`, MUTZ-3 matured DC `L243` HLA-DR across `ETD`/`HCD`/`EThcD`), THP-1 `+/- BCG` (`SYSMHC00002`), iRT JY & Fibroblast (`SYSMHC00004`, correcting `HLA-B*15:18` from `PMC4349985`), and `SYSMHC00001` verified cell lines (JY, Jurkat, C1R-B*39:01/B*40:02/B*27:05) — discarding computational `top_allele`/`annotation_score`, preserving `spectral_counts -> n_psms` and `1 - prob -> pep`, attaching full verified haplotypes + per-sample MS acquisition/prep methods, and explicitly excluding the 69-sample 15-mer synthetic Mtb library (`SYSMHC00001_carone_161024_aebersold_switzerland_Mtb_*`).
+- [x] **Migrate non-SysteMHC `other_assays.parquet` (`hitlist/v2/collate.py`, `hitlist/v2/schema.py`, `hitlist/v2/vocab.py`)**: Route measured IEDB negative MS rows (`detected=False`, `ms_id_evidence="unobserved"`) -> `mhc_ms_peptides.parquet`, 3D pMHC structures (`pmhc_structure`) + Edman/coelution (`non_ms_ligand_elution`) -> `pmhc_assays.parquet`, and T-cell recognition (`other_cellular_tcell`) -> `receptor_assays.parquet`.
+- [x] Pass `./develop.sh`, `./format.sh`, `./lint.sh`, full `./test.sh`, rebase onto `main` after PR #1835 merges, and open & merge PR (`2.237.0`).
+
 ## #1834: Scope-Aware TPM Simplex Floor in `verify_release_dir()` (2.236.0)
 
 - [x] **#1834 (`hitlist/v2/schema.py`, `tests/test_v2_phase2.py`)**: Honor `manifest["expression_sources"][source_id]["denominator_scope"] == "protein_coding_subset_of_full_tpm"` (`200,000..1,150,000` floor) in `_check_expression_profiles()` so HPA v24 `SK-LU-1` (`sum(tpm) = 323,069` across `20,162` protein-coding genes, `pTPM = 999,141`) passes while `full_transcriptome` keeps the strict `500,000..1,150,000` floor and low/inflated matrices still fail.
