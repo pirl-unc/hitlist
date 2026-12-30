@@ -84,12 +84,14 @@ from ..lineage import attach_lineage, load_lineage
 from ..measurement_operators import resolve_release_binding_operators
 from ..peptide_modifications import normalize_peptide_ptms
 from ..proteome import DEFAULT_FLANK
+from ..quantitative_ms import load_quantitative_ms_registry
 from ..stability_context import (
     attach_physical_assay_covariates,
     extract_biophysical_covariates,
 )
 from ..tcell_immunogenicity import classify_antigen_origin
 from ..training_export import (
+    _DIA_ACQ_SCHEMES,
     MS_TEN_AXIS_COLUMNS,
     MhcCatalogBuilder,
     _classify_contrast_type,
@@ -1730,6 +1732,100 @@ def _resolve_curated_ms_chemistry(
     return alk, red, timing
 
 
+_SPECIALIZED_IP_PREP_PROTOCOLS: frozenset[str] = frozenset(
+    {
+        "acid_elution_ip_brp_fractionated",
+        "acid_elution_ip_scx_fractionated",
+        "sequential_ip",
+        "low_input_micro_ip",
+        "secreted_mhc_ip",
+    }
+)
+
+
+def _load_ms_acq_protocol_by_pmid() -> dict[int, dict[str, str]]:
+    """Build normalized MS physics protocol defaults per PMID from ``ms_acquisition.yaml`` (#1848)."""
+    out: dict[int, dict[str, str]] = {}
+    try:
+        acq = load_ms_acquisition()
+    except Exception:
+        return out
+    for pmid_int, entry in (acq.get("pmids") or {}).items():
+        if not isinstance(entry, Mapping):
+            continue
+        inst = _clean_str(entry.get("instrument"))
+        acq_mode = _clean_str(entry.get("acquisition_mode"))
+        im = _clean_str(entry.get("ion_mobility_mode"))
+        frag = _clean_str(entry.get("fragmentation"))
+        lbl = _clean_str(entry.get("labeling"))
+        prep = _clean_str(entry.get("prep_protocol"))
+        se = _clean_str(entry.get("search_engine"))
+        smode = _clean_str(entry.get("search_mode"))
+        raw_rescore = _clean_str(entry.get("rescoring_method"))
+        sch = normalize_ms_acquisition_scheme(acq_mode)
+        out[int(pmid_int)] = {
+            "ms_acquisition_scheme": sch,
+            "ms_analyzer_family": normalize_ms_analyzer_family(inst),
+            "ms_ion_mobility": normalize_ms_ion_mobility(im, inst, acq_mode),
+            "ms_fragmentation_mode": normalize_ms_fragmentation_mode(frag),
+            "ms_labeling_chemistry": normalize_ms_labeling_chemistry(lbl),
+            "ms_prep_protocol": normalize_ms_prep_protocol(prep, "mhc_elution"),
+            "ms_search_mode": normalize_ms_search_mode(smode, se, sch),
+            "ms_rescoring_method": normalize_ms_rescoring_method(se, "", raw_rescore),
+        }
+    return out
+
+
+def _overlay_curated_ms_protocol(
+    proto: dict[str, str], curated: Mapping[str, str] | None
+) -> dict[str, str]:
+    """Overlay verified ``ms_acquisition.yaml`` protocol axes onto older bundle metadata (#1848)."""
+    if not curated:
+        return proto
+    out = dict(proto)
+    for ax in (
+        "ms_acquisition_scheme",
+        "ms_analyzer_family",
+        "ms_ion_mobility",
+        "ms_fragmentation_mode",
+        "ms_labeling_chemistry",
+        "ms_prep_protocol",
+        "ms_search_mode",
+    ):
+        cur_val = curated.get(ax, "unknown")
+        if cur_val and cur_val != "unknown" and out.get(ax, "unknown") == "unknown":
+            out[ax] = cur_val
+    # Upgrade generic acid_elution_ip to verified specialized IP subtypes (bRP, SCX, sequential, sHLA, micro-IP)
+    cur_prep = curated.get("ms_prep_protocol", "unknown")
+    if cur_prep in _SPECIALIZED_IP_PREP_PROTOCOLS and out.get("ms_prep_protocol") in {
+        "unknown",
+        "acid_elution_ip",
+    }:
+        out["ms_prep_protocol"] = cur_prep
+    # Upgrade DIA search_mode when primary source verifies library-free direct_dia
+    if curated.get("ms_search_mode") == "direct_dia" and out.get("ms_acquisition_scheme") in (
+        _DIA_ACQ_SCHEMES | {"mixed", "unknown"}
+    ):
+        out["ms_search_mode"] = "direct_dia"
+    # Upgrade analyzer family when older bundle stored generic tof/orbitrap for ZenoTOF/Astral
+    cur_fam = curated.get("ms_analyzer_family", "unknown")
+    if cur_fam in {"orbitrap_astral", "zenotof"} and out.get("ms_analyzer_family") in {
+        "unknown",
+        "orbitrap",
+        "tof",
+    }:
+        out["ms_analyzer_family"] = cur_fam
+    # Populate curated rescoring_method (e.g. msbooster, tims2rescore, oktoberfest)
+    cur_rescore = curated.get("ms_rescoring_method", "unknown")
+    if cur_rescore not in {"", "unknown", "none"} and out.get("ms_rescoring_method") in {
+        "",
+        "unknown",
+        "none",
+    }:
+        out["ms_rescoring_method"] = cur_rescore
+    return out
+
+
 def _default_sample_row(sample_id: int, sample_key: str) -> dict[str, Any]:
     return {
         "sample_id": sample_id,
@@ -2219,6 +2315,7 @@ class SampleRegistry:
         pmid_proto_votes: dict[int, dict[str, dict[str, int]]] = defaultdict(
             lambda: defaultdict(lambda: defaultdict(int))
         )
+        curated_proto_by_pmid = _load_ms_acq_protocol_by_pmid()
 
         for rec in df.to_dict(orient="records"):
             raw_sid = _clean_str(rec.get("sample_id"))
@@ -2263,25 +2360,29 @@ class SampleRegistry:
             )
             se_fam = _clean_str(rec.get("search_engine_family"))
             smode = _clean_str(rec.get("search_mode"))
+            raw_rescore = _clean_str(rec.get("rescoring_method"))
 
             sch = normalize_ms_acquisition_scheme(acq, qmeth)
             alk_state, red_reagent, alk_timing = _resolve_curated_ms_chemistry(
                 pmid, normalize_ms_alkylation_state(alk, smods)
             )
-            proto = {
-                "ms_acquisition_scheme": sch,
-                "ms_analyzer_family": normalize_ms_analyzer_family(inst, inst_fam),
-                "ms_ion_mobility": normalize_ms_ion_mobility(im, inst, acq),
-                "ms_fragmentation_mode": normalize_ms_fragmentation_mode(frag),
-                "ms_alkylation_state": alk_state,
-                "ms_reduction_reagent": red_reagent,
-                "ms_alkylation_timing": alk_timing,
-                "ms_labeling_chemistry": normalize_ms_labeling_chemistry(lbl, qmeth),
-                "ms_prep_protocol": normalize_ms_prep_protocol(prep, "mhc_elution"),
-                "ms_search_mode": normalize_ms_search_mode(smode, se, sch),
-                "ms_rescoring_method": normalize_ms_rescoring_method(se, se_fam),
-                "ms_id_evidence": "unknown",
-            }
+            proto = _overlay_curated_ms_protocol(
+                {
+                    "ms_acquisition_scheme": sch,
+                    "ms_analyzer_family": normalize_ms_analyzer_family(inst, inst_fam),
+                    "ms_ion_mobility": normalize_ms_ion_mobility(im, inst, acq),
+                    "ms_fragmentation_mode": normalize_ms_fragmentation_mode(frag),
+                    "ms_alkylation_state": alk_state,
+                    "ms_reduction_reagent": red_reagent,
+                    "ms_alkylation_timing": alk_timing,
+                    "ms_labeling_chemistry": normalize_ms_labeling_chemistry(lbl, qmeth),
+                    "ms_prep_protocol": normalize_ms_prep_protocol(prep, "mhc_elution"),
+                    "ms_search_mode": normalize_ms_search_mode(smode, se, sch),
+                    "ms_rescoring_method": normalize_ms_rescoring_method(se, se_fam, raw_rescore),
+                    "ms_id_evidence": "unknown",
+                },
+                curated_proto_by_pmid.get(pmid) if pmid is not None else None,
+            )
             self.ms_proto_by_sid[raw_sid] = proto
             if pmid is not None:
                 for ax, val in proto.items():
@@ -4089,6 +4190,19 @@ def _stream_bundle_other_assays(
                     if isinstance(acq_entry, Mapping)
                     else ""
                 )
+                acq_im = (
+                    str(acq_entry.get("ion_mobility_mode") or "")
+                    if isinstance(acq_entry, Mapping)
+                    else ""
+                )
+                acq_lbl = (
+                    str(acq_entry.get("labeling") or "") if isinstance(acq_entry, Mapping) else ""
+                )
+                acq_rescore = (
+                    str(acq_entry.get("rescoring_method") or "")
+                    if isinstance(acq_entry, Mapping)
+                    else ""
+                )
                 acq_sch = normalize_ms_acquisition_scheme(acq_mode)
                 sid = samples.get_or_add(
                     skey,
@@ -4119,10 +4233,12 @@ def _stream_bundle_other_assays(
                     ms_scope="mhc_elution",
                     ms_acquisition_scheme=acq_sch,
                     ms_analyzer_family=normalize_ms_analyzer_family(acq_inst),
+                    ms_ion_mobility=normalize_ms_ion_mobility(acq_im, acq_inst, acq_mode),
                     ms_fragmentation_mode=normalize_ms_fragmentation_mode(acq_frag),
+                    ms_labeling_chemistry=normalize_ms_labeling_chemistry(acq_lbl),
                     ms_prep_protocol=normalize_ms_prep_protocol(acq_prep, "mhc_elution"),
                     ms_search_mode=normalize_ms_search_mode(acq_smode, acq_se, acq_sch),
-                    ms_rescoring_method=normalize_ms_rescoring_method(acq_se),
+                    ms_rescoring_method=normalize_ms_rescoring_method(acq_se, "", acq_rescore),
                     ms_id_evidence="unobserved",
                     ms_alkylation_state=fb_alk,
                     ms_reduction_reagent=fb_red,
@@ -5006,9 +5122,15 @@ def _stream_quantitative_ms(
                     normalize_ms_acquisition_scheme(a)
                     for a in grp["acquisition_mode"].dropna().astype(str).unique()
                 }
-                if (schemes & {"dia", "dia_pasef"}) and (schemes & {"dda", "dda_pasef"}):
+                if (schemes & _DIA_ACQ_SCHEMES) and (schemes & {"dda", "dda_pasef"}):
                     contrast_datasets.add(str(ds))
     del scan_df
+
+    try:
+        qms_registry = load_quantitative_ms_registry()
+    except Exception:
+        qms_registry = {}
+    curated_proto_by_pmid = _load_ms_acq_protocol_by_pmid()
 
     n_mhc_out = 0
     n_bulk_out = 0
@@ -5193,7 +5315,18 @@ def _stream_quantitative_ms(
                     else ("bulk_shotgun" if is_bulk else "mhc_elution")
                 )
                 scov = samples.ms_proto_by_sid.get(ms_sids[i])
-                pcov = samples.ms_proto_by_pmid.get(pm) if pm is not None else None
+                pcov = (
+                    (samples.ms_proto_by_pmid.get(pm) or curated_proto_by_pmid.get(pm))
+                    if (pm is not None and not is_bulk)
+                    else None
+                )
+                q_reg = qms_registry.get(ds) or {}
+                q_pool_ov = (q_reg.get("pool_overrides") or {}).get(pool) or {}
+                q_arm_ov = (q_reg.get("arm_metadata") or {}).get(cids[i]) or {}
+
+                def _reg_str(field_name: str, _ao=q_arm_ov, _po=q_pool_ov, _rg=q_reg) -> str:
+                    val = _ao.get(field_name) or _po.get(field_name) or _rg.get(field_name) or ""
+                    return str(val).strip()
 
                 def _fb(ax_name: str, val: str, _sc=scov, _pc=pcov) -> str:
                     if val != "unknown":
@@ -5224,10 +5357,33 @@ def _stream_quantitative_ms(
                         _fb("ms_reduction_reagent", "unknown"),
                         _fb("ms_alkylation_timing", "unknown"),
                     )
-                lbl_c = _fb("ms_labeling_chemistry", normalize_ms_labeling_chemistry("", qmeths[i]))
+                raw_lbl = _reg_str("labeling")
+                lbl_c = _fb(
+                    "ms_labeling_chemistry", normalize_ms_labeling_chemistry(raw_lbl, qmeths[i])
+                )
                 prep_p = _fb("ms_prep_protocol", normalize_ms_prep_protocol(preps[i], pool))
-                smode = _fb("ms_search_mode", normalize_ms_search_mode("", ses[i], sch))
-                rescore = _fb("ms_rescoring_method", normalize_ms_rescoring_method(ses[i]))
+                raw_smode = str(
+                    q_arm_ov.get("search_mode")
+                    or q_pool_ov.get("search_mode")
+                    or ("" if is_bulk else (q_reg.get("search_mode") or ""))
+                ).strip()
+                smode = _fb("ms_search_mode", normalize_ms_search_mode(raw_smode, ses[i], sch))
+                if (
+                    not is_bulk
+                    and not raw_smode
+                    and pcov is not None
+                    and pcov.get("ms_search_mode") == "direct_dia"
+                    and sch in (_DIA_ACQ_SCHEMES | {"mixed", "unknown"})
+                ):
+                    smode = "direct_dia"
+                raw_rescore = str(
+                    q_arm_ov.get("rescoring_method")
+                    or q_pool_ov.get("rescoring_method")
+                    or ("" if is_bulk else (q_reg.get("rescoring_method") or ""))
+                ).strip()
+                rescore = normalize_ms_rescoring_method(ses[i], "", raw_rescore)
+                if rescore in {"unknown", "none"}:
+                    rescore = _fb("ms_rescoring_method", rescore)
                 mhc_cls = "" if is_bulk else (cat_cls or _normalize_mhc_class_str(mclss[i]))
                 sp_apc = _normalize_species_str(orgs[i] or msps[i])
                 sp_mhc = "" if is_bulk else _normalize_species_str(msps[i] or orgs[i])
@@ -5256,13 +5412,29 @@ def _stream_quantitative_ms(
                     if (matched_row is not None and not is_bulk)
                     else False
                 )
+                explicit_comp_q = (
+                    ""
+                    if is_bulk
+                    else str(
+                        q_arm_ov.get("mhc_allele_set_completeness")
+                        or q_pool_ov.get("mhc_allele_set_completeness")
+                        or ""
+                    ).strip()
+                )
                 comp_q = (
                     "untyped"
                     if is_bulk
                     else (
-                        str(matched_row["mhc_allele_set_completeness"])
-                        if (matched_row is not None and matched_row["mhc_allele_set_completeness"])
-                        else ("complete" if mids else "untyped")
+                        explicit_comp_q
+                        if explicit_comp_q
+                        else (
+                            str(matched_row["mhc_allele_set_completeness"])
+                            if (
+                                matched_row is not None
+                                and matched_row["mhc_allele_set_completeness"]
+                            )
+                            else ("complete" if mids else "untyped")
+                        )
                     )
                 )
                 tres_q = (

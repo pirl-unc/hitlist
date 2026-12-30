@@ -473,11 +473,13 @@ studies:
         contrast_group_id: "stopfer_2021_skmel5_binimetinib_tmt"
         cell_line_name: "SK-MEL-5"
         source_tissue: "Melanoma"
+        labeling: "TMT6plex"
         perturbation_mode: "none"
       skmel5_binimetinib_100nm:
         contrast_group_id: "stopfer_2021_skmel5_binimetinib_tmt"
         cell_line_name: "SK-MEL-5"
         source_tissue: "Melanoma"
+        labeling: "TMT6plex"
         perturbation_target: "MAP2K1;MAP2K2"
         perturbation_mode: "inhibitor"
         inhibitor_compound: "binimetinib"
@@ -486,11 +488,13 @@ studies:
         contrast_group_id: "stopfer_2021_skmel5_binimetinib_surequant"
         cell_line_name: "SK-MEL-5"
         source_tissue: "Melanoma"
+        labeling: "AQUA"
         perturbation_mode: "none"
       skmel5_binimetinib:
         contrast_group_id: "stopfer_2021_skmel5_binimetinib_surequant"
         cell_line_name: "SK-MEL-5"
         source_tissue: "Melanoma"
+        labeling: "AQUA"
         perturbation_target: "MAP2K1;MAP2K2"
         perturbation_mode: "inhibitor"
         inhibitor_compound: "binimetinib"
@@ -499,6 +503,7 @@ studies:
         contrast_group_id: "stopfer_2021_skmel5_binimetinib_surequant"
         cell_line_name: "SK-MEL-5"
         source_tissue: "Melanoma"
+        labeling: "AQUA"
         perturbation_target: "MAP2K1;MAP2K2"
         perturbation_mode: "inhibitor"
         inhibitor_compound: "binimetinib"
@@ -507,6 +512,7 @@ studies:
         contrast_group_id: "stopfer_2021_skmel5_binimetinib_surequant_adjusted"
         cell_line_name: "SK-MEL-5"
         source_tissue: "Melanoma"
+        labeling: "AQUA"
         perturbation_target: "MAP2K1;MAP2K2"
         perturbation_mode: "inhibitor"
         inhibitor_compound: "binimetinib"
@@ -515,6 +521,11 @@ studies:
         contrast_group_id: "stopfer_2021_skmel5_lfq_baseline"
         cell_line_name: "SK-MEL-5"
         source_tissue: "Melanoma"
+        labeling: "label-free"
+        perturbation_mode: "none"
+      melanoma_biopsy_T1:
+        source_tissue: "Melanoma"
+        labeling: "label-free"
         perturbation_mode: "none"
     source_accessions:
       - PXD024917
@@ -893,6 +904,7 @@ studies:
     prep_protocol: "acid_elution_ip"
     ip_antibody: "W6/32"
     search_engine: "Spectronaut 19"
+    search_mode: "direct_dia"
     pool_overrides:
       matched_bulk_proteomics:
         processing_pathway: "bulk_proteome"
@@ -989,16 +1001,21 @@ studies:
     extraction_method: "whole_cell_ip"
     source_organism: "Homo sapiens"
     mhc_species: "Homo sapiens"
-    instrument: "Orbitrap Exploris 480"
-    acquisition_mode: "PRM"
+    instrument: "Orbitrap Eclipse"
+    fragmentation: "HCD"
+    acquisition_mode: "DDA"
+    ion_mobility_mode: "FAIMS"
+    faims_cv_voltages: "-40;-55;-70"
+    alkylation_state: "unalkylated"
+    labeling: "AQUA"
     prep_protocol: "acid_elution_ip"
     ip_antibody: "3D12"
     search_engine: "Skyline"
     source_accessions:
       - PXD052031
     organism_name: "Homo sapiens"
-    mhc_class: "I"
-    quantification_method: "AQUA_PRM_fmol"
+    mhc_class: "nonclassical"
+    quantification_method: "AQUA_DDA_MS1_fmol"
     measured_pools:
       - hla_e_elution
     quantity_kinds:
@@ -3251,10 +3268,19 @@ studies:
     alkylation_state: "mixed"
     fdr_tier: "strict_le_1pct"
     ion_mobility_mode: "TIMS"
-    prep_protocol: "acid_elution_ip"
+    prep_protocol: "sequential_ip"
     ip_antibody: "W6/32;pan-HLA-II"
     search_engine: "Spectrum Mill 8.01"
     ms_id_evidence: "msms"
+    arm_metadata:
+      phulphagar_2023_s3_a375_hla1:
+        prep_protocol: "sequential_ip"
+      phulphagar_2023_s6_a375_hla2_bulk:
+        prep_protocol: "sequential_ip"
+        mhc_allele_set_completeness: "partial_subset"
+      phulphagar_2023_s7_a375_hla2_direct:
+        prep_protocol: "low_input_micro_ip"
+        mhc_allele_set_completeness: "partial_subset"
     source_accessions:
       - PMC10326702
       - MSV000091456
@@ -3301,8 +3327,9 @@ studies:
       HLA-I 8-12 aa & BCS >= 5, HLA-II 12-40 aa & BCS >= 7, nuORF subset score >= 7 & %SPI >= 50,
       pure laboratory/bead contaminants including STRSG Protein G excluded). A-375 HLA-I genotype
       pinned to Cellosaurus CVCL_0132 / PMID 26589293 (HLA-A*01:01;A*02:01;B*44:03;B*57:01;C*06:02;C*16:01);
-      A-375 HLA-II mhc_allele_set left blank because pan-HLA-II IP includes untyped DP and
-      published Cellosaurus DQB1*03:02 vs DQB1*03:03 calls conflict (#1712, #1272, #1183).
+      A-375 HLA-II carries verified concordant DRB1*04:05;DRB1*07:01 (CVCL_0132 / PubMed 25960936 &
+      26589293) with explicit mhc_allele_set_completeness='partial_subset' because pan-HLA-II IP also
+      captures untyped DP and discordant DQ (#1712, #1272, #1183, #1848).
 
   - dataset_id: klaeger_2021_faims_hla
     pmid: 34391888
@@ -3314,11 +3341,11 @@ studies:
     extraction_method: "whole_cell_ip"
     source_organism: "Homo sapiens"
     mhc_species: "Homo sapiens"
-    instrument: "Orbitrap Exploris 480"
+    instrument: "Orbitrap Exploris 480;Orbitrap Fusion Lumos"
     fragmentation: "HCD"
     acquisition_mode: "DDA"
     ion_mobility_mode: "FAIMS"
-    prep_protocol: "acid_elution_ip"
+    prep_protocol: "acid_elution_ip_brp_fractionated"
     search_engine: "Spectrum Mill"
     source_accessions:
       - PMC8724927
@@ -3387,7 +3414,7 @@ studies:
     is_match_between_runs: false
     processing_pathway: "endogenous_whole_cell"
     mhc_construct: "native_endogenous"
-    extraction_method: "whole_cell_ip"
+    extraction_method: "biofluid_native"
     source_organism: "Homo sapiens"
     mhc_species: "Homo sapiens"
     source_tissue: "Plasma"
@@ -3398,7 +3425,7 @@ studies:
     alkylation_state: "open_cysteinylation"
     fdr_tier: "strict_le_1pct"
     ion_mobility_mode: "TIMS"
-    prep_protocol: "acid_elution_ip"
+    prep_protocol: "secreted_mhc_ip"
     ip_antibody: "W6/32"
     search_engine: "FragPipe 19.1;DIA-NN 1.8.1"
     ms_id_evidence: "msms"

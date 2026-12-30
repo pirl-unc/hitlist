@@ -194,6 +194,7 @@ PMID_ENTRY_FIELDS = MappingProxyType(
         "alkylation_timing": "optional alkylation timing relative to MHC elution (post_elution/lysis_only/none/unknown) (#1792)",
         "labeling": "study default labeling; per-sample values override it",
         "search_engine": "study default search engine; per-sample values override it",
+        "rescoring_method": "study default PSM/peptide rescoring method (percolator/mokapot/prosit/ms2rescore/tims2rescore/oktoberfest/msbooster/inspire/inferys/iprophet/none/unknown); per-sample values override it (#1848)",
         "fdr": "study default false discovery rate; per-sample values override it",
         "fdr_level": "optional explicit FDR estimation level (psm/peptide/protein/mixed/unknown); per-sample values override it (#1063)",
         "quantification_method": "targeted quantification approach; exported per observation",
@@ -341,6 +342,7 @@ MS_SAMPLE_FIELDS = MappingProxyType(
         "alkylation_timing": "alkylation timing override (post_elution/lysis_only/none/unknown) (#1792)",
         "labeling": "labeling scheme; overrides the study-level value",
         "search_engine": "search engine; overrides the study-level value",
+        "rescoring_method": "PSM/peptide rescoring method; overrides the study-level value (#1848)",
         "fdr": "false discovery rate; overrides the study-level value",
         "fdr_level": "FDR estimation level override (psm/peptide/protein/mixed/unknown); overrides the study-level value (#1063)",
         "type": "DEPRECATED spelling of sample_label (v1.7.0); warned about, never read",
@@ -362,20 +364,44 @@ MS1_RESOLUTION_TIER_VALUES: tuple[str, ...] = (
     "unknown",
 )
 
-#: Curated MS elution / sample-preparation protocols (#1037).
+#: Curated MS elution / sample-preparation protocols (#1037, #1848).
 PREP_PROTOCOL_VALUES: tuple[str, ...] = (
     "acid_elution_ip",
+    "acid_elution_ip_brp_fractionated",
+    "acid_elution_ip_scx_fractionated",
+    "sequential_ip",
+    "low_input_micro_ip",
+    "secreted_mhc_ip",
     "mild_acid_surface",
     "enzymatic_digest",
     "synthetic_assay",
     "unknown",
 )
 
-#: Curated peptide-identification search modes (#1037).
+#: Curated peptide-identification search modes (#1037, #1848).
 SEARCH_MODE_VALUES: tuple[str, ...] = (
     "database_search",
     "de_novo",
     "hybrid",
+    "spectral_library",
+    "direct_dia",
+    "targeted",
+    "unknown",
+)
+
+#: Curated PSM/peptide rescoring engines (#1848).
+RESCORING_METHOD_VALUES: tuple[str, ...] = (
+    "none",
+    "percolator",
+    "mokapot",
+    "prosit",
+    "ms2rescore",
+    "tims2rescore",
+    "oktoberfest",
+    "msbooster",
+    "inspire",
+    "inferys",
+    "iprophet",
     "unknown",
 )
 
@@ -429,10 +455,12 @@ ALKYLATION_TIMING_VALUES: tuple[str, ...] = (
     "unknown",
 )
 
-#: Normalized mass spectrometer instrument families (#1063).
+#: Normalized mass spectrometer instrument families (#1063, #1848).
 INSTRUMENT_FAMILY_VALUES: tuple[str, ...] = (
     "orbitrap",
+    "orbitrap_astral",
     "timstof",
+    "zenotof",
     "tof",
     "fticr",
     "ion_trap",
@@ -500,6 +528,7 @@ MS_ACQUISITION_FIELDS: frozenset[str] = frozenset(
         "labeling",
         "search_engine",
         "search_mode",
+        "rescoring_method",
         "search_modifications",
         "alkylation_state",
         "reduction_reagent",
@@ -793,6 +822,10 @@ def classify_instrument_family(instrument: str | None) -> str:
             continue
         if "timstof" in p or "tims tof" in p:
             families.add("timstof")
+        elif "astral" in p:
+            families.add("orbitrap_astral")
+        elif "zenotof" in p or "zeno tof" in p:
+            families.add("zenotof")
         elif any(
             t in p
             for t in (
@@ -805,7 +838,6 @@ def classify_instrument_family(instrument: str | None) -> str:
                 "fusion",
                 "lumos",
                 "eclipse",
-                "astral",
             )
         ):
             families.add("orbitrap")
@@ -839,7 +871,6 @@ def classify_instrument_family(instrument: str | None) -> str:
                 "impact",
                 "maxis",
                 "xevo",
-                "zenotof",
                 "sciex",
                 "tof",
             )
@@ -946,6 +977,7 @@ def _validate_ms_acquisition_entry(label: str, entry: dict) -> dict:
         ("ms1_resolution_tier", MS1_RESOLUTION_TIER_VALUES),
         ("prep_protocol", PREP_PROTOCOL_VALUES),
         ("search_mode", SEARCH_MODE_VALUES),
+        ("rescoring_method", RESCORING_METHOD_VALUES),
         ("fdr_level", FDR_LEVEL_VALUES),
         ("alkylation_state", ALKYLATION_STATE_VALUES),
         ("reduction_reagent", REDUCTION_REAGENT_VALUES),
@@ -1348,6 +1380,7 @@ def load_pmid_overrides() -> dict[int, dict]:
                 ("ms1_resolution_tier", MS1_RESOLUTION_TIER_VALUES),
                 ("prep_protocol", PREP_PROTOCOL_VALUES),
                 ("search_mode", SEARCH_MODE_VALUES),
+                ("rescoring_method", RESCORING_METHOD_VALUES),
                 ("fdr_level", FDR_LEVEL_VALUES),
                 ("alkylation_state", ALKYLATION_STATE_VALUES),
                 ("reduction_reagent", REDUCTION_REAGENT_VALUES),
@@ -1376,6 +1409,7 @@ def load_pmid_overrides() -> dict[int, dict]:
             ("ms1_resolution_tier", MS1_RESOLUTION_TIER_VALUES),
             ("prep_protocol", PREP_PROTOCOL_VALUES),
             ("search_mode", SEARCH_MODE_VALUES),
+            ("rescoring_method", RESCORING_METHOD_VALUES),
             ("fdr_level", FDR_LEVEL_VALUES),
             ("alkylation_state", ALKYLATION_STATE_VALUES),
             ("reduction_reagent", REDUCTION_REAGENT_VALUES),

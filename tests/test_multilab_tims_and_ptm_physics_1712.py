@@ -454,15 +454,17 @@ def test_1712_phulphagar_2023_parser_filters_and_precursor_im(tmp_path: Path):
     assert "HLA-B*44:03" in s3_m.iloc[0]["mhc_allele_set"]
     assert s3_m.iloc[0]["peptide_proforma"] == "AAAAAAAAAM[Oxidation]"
 
-    # Confirm HLA-II N-term Acetyl + fixed Cys Carbamidomethylation & blank incomplete allele set
+    # Confirm HLA-II N-term Acetyl + fixed Cys Carbamidomethylation & verified DRB1 partial_subset (#1848)
     s6_row = df[df["measured_pool"] == "hla_class_ii_elution"].iloc[0]
-    assert s6_row["mhc_allele_set"] == ""
+    assert s6_row["mhc_allele_set"] == "HLA-DRB1*04:05;HLA-DRB1*07:01"
+    assert s6_row["prep_protocol"] == "sequential_ip"
     assert s6_row["peptide_modifications"] == "cys_carbamidomethyl;nterm_acetylation"
     assert s6_row["peptide_proforma"] == "[Acetyl]-AAAGVVSGKIIYEQEC[Carbamidomethyl]"
 
     # Confirm CPTAC melanoma donor condition extraction & pyro-Glu
     s10_row = df[df["source_file"] == "Table_S10_peptideExport.CS.1.ssv"].iloc[0]
     assert s10_row["condition_id"] == "phulphagar_2023_c3l-02656_hla1"
+    assert s10_row["prep_protocol"] == "low_input_micro_ip"
     assert s10_row["peptide_proforma"] == "Q[Gln->pyro-Glu]ADLINELY"
 
 
