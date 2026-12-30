@@ -104,6 +104,7 @@ CONTRAST_TYPES: frozenset[str] = frozenset(
         "cytokine_stimulation",
         "proteasome_isoform",
         "erap_allotype",
+        "elution_or_compartment",
     }
 )
 
@@ -433,6 +434,18 @@ def _clean_str(val: object) -> str:
     return s
 
 
+def _clean_enum_str(val: object) -> str:
+    """Clean a categorical string while preserving explicit ``"none"`` enum values (#1851)."""
+    if val is None or val is pd.NA:
+        return ""
+    if isinstance(val, float) and math.isnan(val):
+        return ""
+    s = str(val).strip()
+    if s.lower() in {"nan", "<na>", "null"}:
+        return ""
+    return s
+
+
 _PMID_INT_RE = re.compile(r"^[0-9]+$")
 _PMID_INT_FLOAT_RE = re.compile(r"^[0-9]+\.0+$")
 _MAX_EXACT_FLOAT_INT: int = 1 << 53
@@ -671,7 +684,7 @@ def normalize_ms_analyzer_family(instrument: object, instrument_family: object =
 
 
 def normalize_ms_ion_mobility(raw_im: object, instrument: object = "", acq: object = "") -> str:
-    im = _clean_str(raw_im)
+    im = _clean_enum_str(raw_im)
     if im and im.lower() != "unknown":
         low = im.lower()
         if "dtims" in low:
@@ -844,7 +857,7 @@ def normalize_ms_rescoring_method(
     search_engine_family: object = "",
     raw_rescoring: object = "",
 ) -> str:
-    raw_r = _clean_str(raw_rescoring).lower()
+    raw_r = _clean_enum_str(raw_rescoring).lower()
     if raw_r and raw_r != "unknown":
         for tok in (
             "tims2rescore",
@@ -1987,7 +2000,9 @@ def _classify_contrast_type(
         for tok in ("hla-dm", "hla_dm", "dodm", "h2-o", "h2o", "dp_dm", "_dm_", "dm_pos", "plus_dm")
     ):
         return "dm_editing"
-    if any(tok in combined for tok in ("ifng", "ifn_g", "ifn-g", "cytokine", "tnf")):
+    if any(
+        tok in combined for tok in ("ifng", "ifn_g", "ifn-g", "cytokine", "tnf", "tgfb", "tgf-b")
+    ):
         return "cytokine_stimulation"
     if "proteasome" in processing_pathway.lower() or any(
         tok in combined for tok in ("i20s", "c20s", "pa28", "soh2024", "winter_2017")
@@ -1997,6 +2012,12 @@ def _classify_contrast_type(
         tok in combined for tok in ("stamatakis_2021", "stamatakis_2020", "maben_2021")
     ):
         return "erap_allotype"
+    arm_only = f"{perturbation_target} {condition_a}".lower()
+    if any(
+        tok in arm_only
+        for tok in ("_mae", "after_mae", "_shla", "_plasma", "cross_pool:", "elution_method")
+    ):
+        return "elution_or_compartment"
     return "apc_perturbation"
 
 
@@ -2263,9 +2284,7 @@ def _acquisition_contrasts(data: _ContrastColumns) -> Iterable[dict[str, Any]]:
             groups[key].append(i)
 
     for _, indices in sorted(groups.items()):
-        dia = unique_members(
-            (peptides[i], i) for i in indices if schemes[i] in {"dia", "dia_pasef"}
-        )
+        dia = unique_members((peptides[i], i) for i in indices if schemes[i] in _DIA_ACQ_SCHEMES)
         dda = unique_members(
             (peptides[i], i) for i in indices if schemes[i] in {"dda", "dda_pasef"}
         )
@@ -4953,7 +4972,7 @@ def _stream_quantitative_ms(
                     normalize_ms_acquisition_scheme(a)
                     for a in g["acquisition_mode"].dropna().astype(str).unique()
                 }
-                if (schemes & {"dia", "dia_pasef"}) and (schemes & {"dda", "dda_pasef"}):
+                if (schemes & _DIA_ACQ_SCHEMES) and (schemes & {"dda", "dda_pasef"}):
                     contrast_datasets.add(str(ds))
     del scan_df
 

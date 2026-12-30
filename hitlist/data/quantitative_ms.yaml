@@ -3691,3 +3691,390 @@ studies:
       alirocumab, bococizumab + 1/10/100 ug/mL titration, evolocumab, frovocimab/LY3015014),
       plus 10 matched 4-digit genotyped healthy human moDC donors (L243 vs Tu39) with Orbitrap
       Fusion Lumos EThcD MS1 peak areas, RT, spectral counts, and open cysteine PTMs (#1717).
+
+  # ── High-Yield Modern MS Modalities Phase 2a (#1848) ─────────────────────
+  - dataset_id: mhc1_tip_2026_astral_mae
+    pmid: 41571884
+    study_label: "Bhattacharjee 2026 — MHC1-TIP mild acid elution vs W6/32 IP Orbitrap Astral nDIA & Exploris DDA (PXD065279)"
+    source_adapter: mhc1_tip_2026_astral_mae
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "mild_acid_elution"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Astral"
+    fragmentation: "HCD"
+    acquisition_mode: "narrow-window DIA"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "mixed"
+    fdr_tier: "strict_le_1pct"
+    prep_protocol: "mild_acid_surface"
+    ip_antibody: "none"
+    search_engine: "DIA-NN 2.0"
+    rescoring_method: "msbooster"
+    pool_overrides:
+      hla_class_i_elution:
+        extraction_method: "whole_cell_ip"
+        prep_protocol: "acid_elution_ip"
+        ip_antibody: "W6/32"
+      hla_class_i_mild_acid_elution:
+        extraction_method: "mild_acid_elution"
+        prep_protocol: "mild_acid_surface"
+        ip_antibody: "none"
+    arm_metadata:
+      mhc1_tip_mb30_a375_b2m_ko:
+        mhc_construct: "none"
+        perturbation_target: "B2M"
+        perturbation_mode: "knockout"
+        absent_machinery: ["B2M"]
+        search_mode: "database_search"
+      mhc1_tip_mb30_a375_wt:
+        search_mode: "database_search"
+      mhc1_tip_mb45_a375_b2m_ko_ip:
+        mhc_construct: "none"
+        perturbation_target: "B2M"
+        perturbation_mode: "knockout"
+        absent_machinery: ["B2M"]
+        search_mode: "spectral_library"
+      mhc1_tip_mb46_pdtf_direct_dia:
+        search_mode: "direct_dia"
+        rescoring_method: "msbooster"
+      mhc1_tip_mb46_pdtf_dda:
+        search_mode: "database_search"
+      mhc1_tip_mb60_jy_dda:
+        search_mode: "database_search"
+    source_accessions:
+      - PXD065279
+      - PMC12923572
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "nDIA_DIANN_precursor_quantity"
+    measured_pools:
+      - hla_class_i_mild_acid_elution
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+      - lfq_intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+      - normalized
+    censoring_policy: "observed_detections_only"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "MB_41_IP_vs_MHC1-TIP_DIANN_report.pr_matrix.tsv"
+        role: "mb41_a375_ip_vs_mae_titration_astral_ndia"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/12/PXD065279/MB_41_IP_vs_MHC1-TIP_DIANN_report.pr_matrix.tsv"
+        sha256: "db0caa510c064be1fc29e124d322c9a2ff61ed543096e9787a0ea7d14b87b34e"
+        size_bytes: 1802718
+      - filename: "MB_43_IFNg_A375_DIANN_report.pr_matrix.tsv"
+        role: "mb43_a375_ifng_dose_astral_ndia"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/12/PXD065279/MB_43_IFNg_A375_DIANN_report.pr_matrix.tsv"
+        sha256: "7102e1fb42eb39db85a5e858883fb11f5bae204800ae5d193963f16e96542f77"
+        size_bytes: 1055561
+      - filename: "MB_43_IFNg_A375_DDA_combined_peptide.tsv"
+        role: "mb43_a375_ifng_dose_exploris_dda"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/12/PXD065279/MB_43_IFNg_A375_DDA_combined_peptide.tsv"
+        sha256: "65f8f7624deadd627de04e37b45c4433cf71a585c09bfc46da231fcf58acdd8b"
+        size_bytes: 1166633
+      - filename: "MB_39_TGFb_immunopeptidomes_DIANN_report.pr_matrix.tsv"
+        role: "mb39_a375_tgfb_astral_ndia"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/12/PXD065279/MB_39_TGFb_immunopeptidomes_DIANN_report.pr_matrix.tsv"
+        sha256: "ab470ada1fb2c2bcc71c01c2ad9e4664b0d22df002f1a1fa2237b848b84b794e"
+        size_bytes: 441224
+      - filename: "MB_30_A375_WT_and_B2M-KO_MHC1-TIP_fragpipe_combined_peptide.tsv"
+        role: "mb30_a375_wt_vs_b2m_ko_mae_dda"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/12/PXD065279/MB_30_A375_WT_and_B2M-KO_MHC1-TIP_fragpipe_combined_peptide.tsv"
+        sha256: "1267cd49e04c6c602313b66534042d72857f6311c4df422596d8f2716eb07dc2"
+        size_bytes: 573577
+      - filename: "MB_45_A375_MHC1-TIP_IP_after_mild_acid_DIANN_report.pr_matrix.tsv"
+        role: "mb45_a375_sequential_mae_ip_b2m_ko_astral_ndia"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/12/PXD065279/MB_45_A375_MHC1-TIP_IP_after_mild_acid_DIANN_report.pr_matrix.tsv"
+        sha256: "9cd5dcf85a9f6a9ed5180096c7d594f5782dcab4c1f7a11a4a7cb1f938c009ec"
+        size_bytes: 1052887
+      - filename: "MB_60_JY_DDA_combined_peptide.tsv"
+        role: "mb60_jy_mae_exploris_dda"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/12/PXD065279/MB_60_JY_DDA_combined_peptide.tsv"
+        sha256: "fff06e1534c53cb5a009e11a0f0fb78c445334c4b5a9c5c3cdbbf80497b1293d"
+        size_bytes: 393859
+      - filename: "MB_46_TumourFragments_immunopeptidomes_directDIA_report.pr_matrix.tsv"
+        role: "mb46_pdtf_astral_direct_dia"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/12/PXD065279/MB_46_TumourFragments_immunopeptidomes_directDIA_report.pr_matrix.tsv"
+        sha256: "cf16fe80f64b36b48be8f4d989b42c2bea10614c87cc43e6bc9d08e2cc1d06ea"
+        size_bytes: 345679
+      - filename: "MB_46_TumourFragments_immunopeptidomes_DDA_fragpipe_combined_peptide.tsv"
+        role: "mb46_pdtf_exploris_dda"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/12/PXD065279/MB_46_TumourFragments_immunopeptidomes_DDA_fragpipe_combined_peptide.tsv"
+        sha256: "658aef2de596ccb04d9b54550d94b6cb76e4cc2829b129f1916d59b0e7e525c9"
+        size_bytes: 1114246
+      - filename: "MB_49_PDO_immunopeptidomes_DDA_fragpipe_combined_peptide.tsv"
+        role: "mb49_crc_pdo_ifng_exploris_dda"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/12/PXD065279/MB_49_PDO_immunopeptidomes_DDA_fragpipe_combined_peptide.tsv"
+        sha256: "0a6819ca98a21d3b7e6d9dd38c9917c053d7d4e8b26b85d050bf4079334a24a4"
+        size_bytes: 5990505
+    notes: >
+      Bhattacharjee et al., Commun Biol 2026 (verified PMID 41571884, PMC12923572,
+      doi:10.1038/s42003-026-09570-6, PXD065279; CC-BY 4.0). Orbitrap Astral narrow-window DIA
+      (2 Th non-overlapping windows, HCD 25% NCE, MS1 240k) and Orbitrap Exploris 480 DDA
+      head-to-head comparison of mild acid elution (MHC1-TIP, pH 3.3 + 25 mM IAA without
+      disulfide reduction) vs W6/32 IP (0.2 mM IAA lysis buffer, no reduction) across A-375 WT
+      (100K-10M titration, IFNg 0-100 ng/mL paired DIA vs DDA, TGFb, sequential MAE->IP), A-375
+      B2M-KO specificity controls, JY, 15 patient-derived tumor fragments (Astral directDIA via
+      MSFragger-DIA + MSBooster + DIA-NN 1.8.2 vs Exploris DDA), and 3 CRC PDOs (57t/58m/66t,
+      left untyped because sample codes are not mapped to PDO-1/2/3 in the text) (#1848).
+
+  - dataset_id: melanoma_2026_astral_shla
+    pmid: 42901311
+    study_label: "Melanoma 2026 — Paired tumor mHLA vs pre-surgery plasma sHLA Orbitrap Astral nDIA (PXD078553)"
+    source_adapter: melanoma_2026_astral_shla
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    source_tissue: "Melanoma"
+    instrument: "Orbitrap Astral"
+    fragmentation: "HCD"
+    acquisition_mode: "narrow-window DIA"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "mixed"
+    fdr_tier: "strict_le_1pct"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "PEAKS 12.5"
+    search_mode: "direct_dia"
+    ms_id_evidence: "msms"
+    pool_overrides:
+      plasma_shla_class_i_elution:
+        extraction_method: "biofluid_native"
+        prep_protocol: "secreted_mhc_ip"
+        source_tissue: "Plasma"
+    source_accessions:
+      - PXD078553
+      - PMC13813490
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "nDIA_PEAKS_MS1_area"
+    measured_pools:
+      - hla_class_i_elution
+      - plasma_shla_class_i_elution
+    quantity_kinds:
+      - area
+    measurement_units:
+      - peak_area
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "Melanoma_plasma_Tissue_complete.xlsx"
+        role: "paired_melanoma_tissue_plasma_astral_ndia"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2026/10/PXD078553/Melanoma_plasma_Tissue_complete.xlsx"
+        sha256: "bdc09ca9fe68f5f8a1ec305611f972b0bcb8133651c8d82c3b0002d66ae01494"
+        size_bytes: 16647584
+    notes: >
+      Mol Cell Proteomics 2026 (verified PMID 42901311, PMC13813490,
+      doi:10.1016/j.mcpro.2026.101684, PXD078553; CC-BY 4.0). Five matched melanoma patient
+      tumor tissue (acid_elution_ip, W6/32 SAPrIm, 10 mM 2-chloroacetamide lysis without
+      reduction) vs pre-surgery plasma soluble HLA-I (secreted_mhc_ip, W6/32) pairs acquired on
+      Orbitrap Astral narrow-window DIA (150 x 3 m/z windows, HCD 26% NCE, MS1 240k) and
+      searched library-free with PEAKS 12.5 at 1% FDR. Verified 4-digit patient HLA-A/B/C
+      genotypes pinned verbatim from PMC13813490 Table 1 (#1848).
+
+  - dataset_id: uorf_2025_faims_dia
+    pmid: 40866359
+    study_label: "uORF 2025 — FAIMS-DIA Spectronaut directDIA cancer HLA-I (± paclitaxel, PXD057839)"
+    source_adapter: uorf_2025_faims_dia
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Exploris 480"
+    fragmentation: "HCD"
+    acquisition_mode: "DIA"
+    ion_mobility_mode: "FAIMS"
+    faims_cv_voltages: "-50;-65"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "alkylated"
+    fdr_tier: "strict_le_1pct"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "Spectronaut 17.6"
+    search_mode: "direct_dia"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD057839
+      - PMC12391379
+      - GSE281253
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "FAIMS_DIA_Spectronaut_directDIA_quantity"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "231_uORFs_PTX_all-reps_directDIA_generic-uORF-DB_Report_immunopeptidomics_v2_Pivot.xls"
+        role: "mdamb231_ptx_faims_direct_dia"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/06/PXD057839/231_uORFs_PTX_all-reps_directDIA_generic-uORF-DB_Report_immunopeptidomics_v2_Pivot.xls"
+        sha256: "2bf6d33c9ce5147da9d1a37ce32dc281242ed0fae2d45fb7c0650dec0010da83"
+        size_bytes: 15934176
+      - filename: "159_uORFs_PTX_all-reps_directDIA_generic-uORF-DB_Report_immunopeptidomics_v2_Pivot.xls"
+        role: "sum159pt_ptx_faims_direct_dia"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/06/PXD057839/159_uORFs_PTX_all-reps_directDIA_generic-uORF-DB_Report_immunopeptidomics_v2_Pivot.xls"
+        sha256: "0321356adbcc7c8a92439e0545c23515b4d52cdff05c0490ba023b8b8c980d73"
+        size_bytes: 23445502
+      - filename: "U2OS_uORFs_PTX_all-reps_directDIA_generic-uORF-DB_Report_immunopeptidomics_v2_Pivot.xls"
+        role: "u2os_ptx_faims_direct_dia"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/06/PXD057839/U2OS_uORFs_PTX_all-reps_directDIA_generic-uORF-DB_Report_immunopeptidomics_v2_Pivot.xls"
+        sha256: "8843ea1b5802579a847031a4792fcdba828bc8cda624a02c90735eb45c8f2ae5"
+        size_bytes: 12227429
+    notes: >
+      Nat Commun 2025 (verified PMID 40866359, PMC12391379, doi:10.1038/s41467-025-63405-2,
+      PXD057839, GSE281253; CC-BY 4.0). Orbitrap Exploris 480 FAIMS-DIA (-50 V and -65 V
+      separate injections) analyzed library-free with Spectronaut 17.6 directDIA (1% peptide
+      FDR) across MDA-MB-231, SUM-159PT, and U-2 OS cells (DMSO control vs 1 uM paclitaxel,
+      3 biological replicates each; W6/32 IP with forced H2O2 Met oxidation and post-elution
+      TCEP/IAA Cys reduction-alkylation). Spectronaut 'Filtered' cells are skipped so CV-specific
+      filtering is not mislabeled as biological absence (#1848).
+
+  - dataset_id: torres_fernandez_2026_h1048_faims_dia
+    pmid: 42711693
+    study_label: "Torres-Fernandez 2026 — NCI-H1048 SCLC FAIMS-DIA Spectronaut directDIA (± SMG1i, PXD066995)"
+    source_adapter: torres_fernandez_2026_h1048_faims_dia
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "NCI-H1048"
+    source_tissue: "Small cell lung carcinoma"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Exploris 480"
+    fragmentation: "HCD"
+    acquisition_mode: "DIA"
+    ion_mobility_mode: "FAIMS"
+    faims_cv_voltages: "-50;-65"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "alkylated"
+    fdr_tier: "strict_le_1pct"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "Spectronaut 17.6"
+    search_mode: "direct_dia"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD066995
+      - PMC13551691
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "FAIMS_DIA_Spectronaut_directDIA_quantity"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "H1048_SMG1i_directDIA_CV_-50_no-rep3_Report_immunopeptidomics_v2_Pivot.xls"
+        role: "h1048_smg1i_faims_cv50_direct_dia"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2026/09/PXD066995/H1048_SMG1i_directDIA_CV_-50_no-rep3_Report_immunopeptidomics_v2_Pivot.xls"
+        sha256: "82fb399d536a475c382083e118558c1da6458516958cbb4dc92c6c892a5e29ad"
+        size_bytes: 6880059
+      - filename: "H1048_SMG1i_directDIA_CV_-65_no-rep3_Report_immunopeptidomics_v2_Pivot.xls"
+        role: "h1048_smg1i_faims_cv65_direct_dia"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2026/09/PXD066995/H1048_SMG1i_directDIA_CV_-65_no-rep3_Report_immunopeptidomics_v2_Pivot.xls"
+        sha256: "779f3ed8b5fbf768fa59ca2333c8fd33afcdb1dc2d89d1c1d130f89e632bf341"
+        size_bytes: 3119645
+    notes: >
+      Mol Cancer 2026 (verified PMID 42711693, PMC13551691, doi:10.1186/s12943-026-02750-2,
+      PXD066995; CC-BY 4.0). Orbitrap Exploris 480 FAIMS-DIA (-50 V and -65 V) analyzed
+      library-free with Spectronaut 17.6 directDIA (1% peptide FDR) in hypermutated SCLC cell
+      line NCI-H1048 (CVCL_1453, verified HLA-A*23:01;A*68:02;B*53:01;C*04:01;C*06:02; DMSO
+      control vs 0.5 uM SMG1i NMD inhibitor, 3 biological replicates; W6/32 IP with forced H2O2
+      Met oxidation and post-elution TCEP/IAA Cys reduction-alkylation) (#1848).
+
+  - dataset_id: willems_2025_diapasef_hela
+    pmid: 41166551
+    study_label: "Willems 2025 — HeLa timsTOF SCP dia-PASEF + diaTracer + TIMS2Rescore (± Listeria, PXD063560)"
+    source_adapter: willems_2025_diapasef_hela
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "HeLa"
+    source_tissue: "Cervical carcinoma"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "timsTOF SCP"
+    fragmentation: "CID"
+    acquisition_mode: "DIA-PASEF"
+    ion_mobility_mode: "TIMS"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "open_cysteinylation"
+    fdr_tier: "strict_le_1pct"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "diaTracer;MSFragger;Comet;Sage;PEAKS Studio 12.5;TIMS2Rescore;DIA-NN"
+    search_mode: "direct_dia"
+    rescoring_method: "tims2rescore"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD063560
+      - PMC12687359
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DIA_PASEF_diaTracer_TIMS2Rescore_DIANN_quantity"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "public_pride_deposit"
+    source_assets:
+      - filename: "multiengine_pipeline_diaTracer.zip"
+        role: "hela_listeria_diapasef_diatracer_tims2rescore_diann"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/08/PXD063560/multiengine_pipeline_diaTracer.zip"
+        sha256: "0fec0eeb086b56cf8dca10c890e28ac9ab383e676d02de98f6e87b382622b612"
+        size_bytes: 26464053
+    notes: >
+      Willems et al., J Proteome Res 2025 (verified PMID 41166551, PMC12687359,
+      doi:10.1021/acs.jproteome.5c00449, PXD063560; Impens / Martens lab). Cell-line Bruker
+      timsTOF SCP dia-PASEF W6/32 immunopeptidome of HeLa (CVCL_0030, verified
+      HLA-A*68:02;B*15:03;C*12:03; 4 uninfected vs 4 Listeria monocytogenes EGD-e infected
+      replicates) analyzed via diaTracer pseudo-MS/MS + 4-engine search + TIMS2Rescore (1%
+      mokapot peptide Q-value) + DIA-NN quantification with RT, 1/K0 ion mobility, open
+      cysteinylation (UniMod:312), and bacterial (_LISMG) source_organism tagging (#1848).

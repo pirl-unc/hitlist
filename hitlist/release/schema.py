@@ -650,6 +650,7 @@ COMPARISON_TYPE_VALUES: frozenset[str] = frozenset(
         "cytokine_stimulation",
         "proteasome_isoform",
         "erap_allotype",
+        "elution_or_compartment",
     }
 )
 

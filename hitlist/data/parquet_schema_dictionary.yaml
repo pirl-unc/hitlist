@@ -1068,7 +1068,7 @@ fields:
   contrast_type:
     arrow_type: string
     nullable: false
-    missingness: "Controlled vocabulary: apc_perturbation, dia_vs_dda, dm_editing, cytokine_stimulation, proteasome_isoform, erap_allotype (#1725)"
+    missingness: "Controlled vocabulary: apc_perturbation, dia_vs_dda, dm_editing, cytokine_stimulation, proteasome_isoform, erap_allotype, elution_or_compartment (#1725, #1852)"
     key_scope: contrast
     raw_views: []
     exported_views: [contrasts.parquet]

@@ -186,7 +186,7 @@ def test_1848_curated_ms_acquisition_and_registry_free_win_repairs() -> None:
     assert acq[29115832]["acquisition_mode"] == "DDA"
     assert acq[33460454]["acquisition_mode"] == "DDA"
 
-    # Overlay helper upgrades generic older bundle axes without clobbering specialized ones
+    # Overlay helper upgrades generic older bundle axes without clobbering explicit sample values (#1851)
     upgraded = _overlay_curated_ms_protocol(
         {
             "ms_acquisition_scheme": "unknown",
@@ -208,6 +208,7 @@ def test_1848_curated_ms_acquisition_and_registry_free_win_repairs() -> None:
             "ms_search_mode": "direct_dia",
             "ms_rescoring_method": "msbooster",
         },
+        inferred_axes={"ms_rescoring_method"},
     )
     assert upgraded == {
         "ms_acquisition_scheme": "dia",

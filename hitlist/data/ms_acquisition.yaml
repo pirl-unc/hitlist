@@ -4168,6 +4168,94 @@ pmids:
     alkylation_timing: none
     proteomics_accessions: PXD068540
     source: pmc_oa_s3:PMC13124576
+  41571884:
+    instrument: Orbitrap Astral;Orbitrap Exploris 480
+    fragmentation: HCD
+    acquisition_mode: narrow-window DIA;DDA
+    prep_protocol: mild_acid_surface
+    ip_antibody: W6/32
+    search_engine: FragPipe 22.0;MSFragger-DIA;DIA-NN 2.0
+    search_mode: spectral_library
+    rescoring_method: msbooster
+    search_modifications: M:Oxidation;N-term:Acetylation;C:Cysteinylation;C:Carbamidomethyl;Q:Pyro-glu;E:Pyro-glu
+    fdr: "1%"
+    fdr_level: peptide
+    alkylation_state: mixed
+    reduction_reagent: none
+    alkylation_timing: lysis_only
+    proteomics_accessions: PXD065279
+    source: ncbi_pmc_xml:PMC12923572
+  42901311:
+    instrument: Orbitrap Astral
+    fragmentation: HCD
+    acquisition_mode: narrow-window DIA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS 12.5
+    search_mode: direct_dia
+    search_modifications: M:Oxidation;N-term:Acetylation;C:Carbamidomethyl
+    fdr: "1%"
+    fdr_level: peptide
+    alkylation_state: mixed
+    reduction_reagent: none
+    alkylation_timing: lysis_only
+    proteomics_accessions: PXD078553
+    source: ncbi_pmc_xml:PMC13813490
+  40866359:
+    instrument: Orbitrap Exploris 480
+    fragmentation: HCD
+    acquisition_mode: DIA
+    ion_mobility_mode: FAIMS
+    faims_cv_voltages: "-50;-65"
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Spectronaut 17.6
+    search_mode: direct_dia
+    search_modifications: M:Oxidation;N-term:Acetylation;C:Carbamidomethyl
+    fdr: "1%"
+    fdr_level: peptide
+    alkylation_state: alkylated
+    reduction_reagent: tcep
+    alkylation_timing: post_elution
+    proteomics_accessions: PXD057839
+    genomics_accessions: GSE281253
+    source: ncbi_pmc_xml:PMC12391379
+  42711693:
+    instrument: Orbitrap Exploris 480
+    fragmentation: HCD
+    acquisition_mode: DIA
+    ion_mobility_mode: FAIMS
+    faims_cv_voltages: "-50;-65"
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Spectronaut 17.6
+    search_mode: direct_dia
+    search_modifications: M:Oxidation;N-term:Acetylation;C:Carbamidomethyl
+    fdr: "1%"
+    fdr_level: peptide
+    alkylation_state: alkylated
+    reduction_reagent: tcep
+    alkylation_timing: post_elution
+    proteomics_accessions: PXD066995
+    source: ncbi_pmc_xml:PMC13551691
+  41166551:
+    instrument: timsTOF SCP
+    fragmentation: CID
+    acquisition_mode: DIA-PASEF
+    ion_mobility_mode: TIMS
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: diaTracer;MSFragger;Comet;Sage;PEAKS Studio 12.5;TIMS2Rescore;DIA-NN
+    search_mode: direct_dia
+    rescoring_method: tims2rescore
+    search_modifications: M:Oxidation;N-term:Acetylation;C:Cysteinylation;Q:Pyro-glu;E:Pyro-glu
+    fdr: "1%"
+    fdr_level: peptide
+    alkylation_state: open_cysteinylation
+    reduction_reagent: none
+    alkylation_timing: none
+    proteomics_accessions: PXD063560
+    source: ncbi_pmc_xml:PMC12687359
 submissions:
   '1000565':
     linked_pmid: 24714562

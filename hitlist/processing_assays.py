@@ -413,6 +413,7 @@ PERTURBATION_MODE_VALUES: frozenset[str] = frozenset(
         "cytokine",
         "absent_vs_present",
         "drug",
+        "infection",
         "other",
     }
 )

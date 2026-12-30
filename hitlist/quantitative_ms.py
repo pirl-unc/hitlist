@@ -12331,6 +12331,1245 @@ def parse_lannan_2025_monoallelic_hladr(source_dir: str | Path) -> pd.DataFrame:
     return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
 
 
+_MHC1_TIP_A375_HLA1 = "HLA-A*01:01;HLA-A*02:01;HLA-B*44:03;HLA-B*57:01;HLA-C*06:02;HLA-C*16:01"
+_MHC1_TIP_JY_HLA1 = "HLA-A*02:01;HLA-B*07:02;HLA-C*07:02"
+_UORF_2025_CELL_LINE_META: dict[str, tuple[str, str, str, str]] = {
+    # filename -> (slug, cell_line_name, source_tissue, mhc_allele_set)
+    "231_uORFs_PTX_all-reps_directDIA_generic-uORF-DB_Report_immunopeptidomics_v2_Pivot.xls": (
+        "mdamb231",
+        "MDA-MB-231",
+        "Breast carcinoma",
+        "HLA-A*02:01;HLA-A*02:17;HLA-B*40:02;HLA-B*41:01;HLA-C*02:02",
+    ),
+    "159_uORFs_PTX_all-reps_directDIA_generic-uORF-DB_Report_immunopeptidomics_v2_Pivot.xls": (
+        "sum159pt",
+        "SUM-159PT",
+        "Breast carcinoma",
+        "HLA-A*02:01;HLA-A*24:02;HLA-B*15:01;HLA-B*51:01;HLA-C*03:03;HLA-C*15:02",
+    ),
+    "U2OS_uORFs_PTX_all-reps_directDIA_generic-uORF-DB_Report_immunopeptidomics_v2_Pivot.xls": (
+        "u2os",
+        "U-2 OS",
+        "Osteosarcoma",
+        "HLA-A*02:01;HLA-A*32:01;HLA-B*44:02;HLA-C*05:01;HLA-C*07:04",
+    ),
+}
+_H1048_HLA1 = "HLA-A*23:01;HLA-A*68:02;HLA-B*53:01;HLA-C*04:01;HLA-C*06:02"
+_HELA_HLA1 = "HLA-A*68:02;HLA-B*15:03;HLA-C*12:03"
+# Verified 4-digit melanoma patient HLA-A/B/C genotypes from PMC13813490 Table 1 (#1848).
+_MELANOMA_2026_PATIENT_META: dict[int, tuple[str, str]] = {
+    1: ("27704", "HLA-A*30:04;HLA-A*01:02;HLA-B*18:03;HLA-B*08:01;HLA-C*07:01;HLA-C*12:12"),
+    2: ("47429", "HLA-A*01:01;HLA-A*02:05;HLA-B*08:01;HLA-B*45:01;HLA-C*06:02;HLA-C*07:01"),
+    3: ("48354", "HLA-A*02:13;HLA-A*68:01;HLA-B*40:01;HLA-B*49:01;HLA-C*03:04;HLA-C*06:02"),
+    4: ("48625", "HLA-A*03:01;HLA-B*08:01;HLA-B*35:01;HLA-C*04:01"),
+    5: ("52534", "HLA-A*01:01;HLA-B*08:01;HLA-B*14:01;HLA-C*07:01;HLA-C*08:15"),
+}
+_SPECTRONAUT_QTY_COL_RE = re.compile(r"^\[\d+\]\s+(.+?)\.EG\.TotalQuantity \(Settings\)$")
+_SPECTRONAUT_RUN_META_RE = re.compile(
+    r"^(?P<prefix>[A-Za-z0-9-]+)_(?P<arm>ctrl|PTX|SMG1i)_CV_(?P<cv>-?\d+)_bio(?P<rep>\d+)$",
+    re.IGNORECASE,
+)
+
+
+def _diann_parent_protein(df: pd.DataFrame) -> pd.Series:
+    prot = (
+        df["Protein.Ids"].astype("string").fillna("").str.strip()
+        if "Protein.Ids" in df.columns
+        else pd.Series("", index=df.index, dtype="string")
+    )
+    gene = (
+        df["Genes"].astype("string").fillna("").str.strip()
+        if "Genes" in df.columns
+        else pd.Series("", index=df.index, dtype="string")
+    )
+    return prot.where(gene.eq(""), prot + " (" + gene + ")").where(prot.ne(""), gene)
+
+
+def _mhc1_tip_diann_run_meta(fname: str, run_stem: str) -> dict[str, str]:
+    """Resolve verified experimental metadata for one PXD065279 Orbitrap Astral DIA-NN run."""
+    low = run_stem.lower()
+    base: dict[str, str] = {
+        "cell_line_name": "A-375",
+        "source_tissue": "Melanoma",
+        "mhc_allele_set": _MHC1_TIP_A375_HLA1,
+        "mhc_construct": "native_endogenous",
+        "measured_pool": "hla_class_i_mild_acid_elution",
+        "extraction_method": "mild_acid_elution",
+        "prep_protocol": "mild_acid_surface",
+        "ip_antibody": "none",
+        "search_engine": "DIA-NN 2.0",
+        "condition_id": "",
+        "control_condition_id": "",
+        "contrast_group_id": "",
+        "biological_replicate": "",
+        "perturbation_target": "",
+        "perturbation_mode": "none",
+        "absent_machinery": "",
+        "sample_label": run_stem,
+    }
+    if fname.startswith("MB_41_"):
+        m = re.search(r"MB_41_(mhc1IP|mhc1tip)_(\d+[KM])_(\d+)$", run_stem, re.IGNORECASE)
+        if not m:
+            raise ValueError(f"Unexpected MB_41 run column {run_stem!r}")
+        meth, dose, rep = m.group(1).lower(), m.group(2).upper(), m.group(3)
+        base["biological_replicate"] = rep
+        base["contrast_group_id"] = f"mhc1_tip_mb41_ip_vs_mae_{dose.lower()}"
+        if meth == "mhc1ip":
+            base["measured_pool"] = "hla_class_i_elution"
+            base["extraction_method"] = "whole_cell_ip"
+            base["prep_protocol"] = "acid_elution_ip"
+            base["ip_antibody"] = "W6/32"
+            base["condition_id"] = f"mhc1_tip_mb41_a375_ip_{dose.lower()}"
+            base["sample_label"] = f"A-375 W6/32 IP {dose} rep {rep} (Astral nDIA)"
+        else:
+            base["condition_id"] = f"mhc1_tip_mb41_a375_mae_{dose.lower()}"
+            base["control_condition_id"] = f"mhc1_tip_mb41_a375_ip_{dose.lower()}"
+            base["sample_label"] = f"A-375 MHC1-TIP MAE {dose} rep {rep} (Astral nDIA)"
+        return base
+
+    if fname.startswith("MB_43_"):
+        m = re.search(r"MB_43_(ctrl|\d+ng)$", run_stem, re.IGNORECASE)
+        if not m:
+            raise ValueError(f"Unexpected MB_43 DIA run column {run_stem!r}")
+        tok = m.group(1).lower()
+        dose = "0ng" if tok == "ctrl" else tok
+        base["condition_id"] = f"mhc1_tip_mb43_a375_ndia_ifng_{dose}"
+        base["control_condition_id"] = "" if dose == "0ng" else "mhc1_tip_mb43_a375_ndia_ifng_0ng"
+        base["contrast_group_id"] = f"mhc1_tip_mb43_a375_ifng_{dose}_ndia_vs_dda"
+        base["perturbation_target"] = "" if dose == "0ng" else "IFNG"
+        base["perturbation_mode"] = "none" if dose == "0ng" else "cytokine"
+        # Source-verified acquisition-agnostic pairing label matching MB_43 DDA per dose (#1852)
+        base["sample_label"] = f"A-375 MHC1-TIP IFNg {dose}"
+        return base
+
+    if fname.startswith("MB_39_"):
+        m = re.search(r"(ctrl|tgfb)_(\d+)$", low)
+        if not m:
+            raise ValueError(f"Unexpected MB_39 run column {run_stem!r}")
+        arm, rep = m.group(1), m.group(2)
+        base["biological_replicate"] = rep
+        base["contrast_group_id"] = "mhc1_tip_mb39_a375_tgfb"
+        if arm == "ctrl":
+            base["condition_id"] = "mhc1_tip_mb39_a375_ctrl"
+            base["sample_label"] = f"A-375 MHC1-TIP ctrl rep {rep} (Astral nDIA)"
+        else:
+            base["condition_id"] = "mhc1_tip_mb39_a375_tgfb"
+            base["control_condition_id"] = "mhc1_tip_mb39_a375_ctrl"
+            base["perturbation_target"] = "TGFB1"
+            base["perturbation_mode"] = "cytokine"
+            base["sample_label"] = f"A-375 MHC1-TIP TGFb rep {rep} (Astral nDIA)"
+        return base
+
+    if fname.startswith("MB_45_"):
+        base["contrast_group_id"] = "mhc1_tip_mb45_a375_sequential_mae_ip"
+        m_rep = re.search(r"(\d+)$", run_stem)
+        rep = m_rep.group(1) if m_rep else ""
+        if "ko_ip" in low:
+            base["biological_replicate"] = rep
+            base["measured_pool"] = "hla_class_i_elution"
+            base["extraction_method"] = "whole_cell_ip"
+            base["prep_protocol"] = "acid_elution_ip"
+            base["ip_antibody"] = "W6/32"
+            base["mhc_allele_set"] = ""
+            base["mhc_construct"] = "none"
+            base["perturbation_target"] = "B2M"
+            base["perturbation_mode"] = "knockout"
+            base["absent_machinery"] = "B2M"
+            base["condition_id"] = "mhc1_tip_mb45_a375_b2m_ko_ip"
+            base["control_condition_id"] = "mhc1_tip_mb45_a375_wt_ip"
+            base["sample_label"] = f"A-375 B2M-KO W6/32 IP rep {rep} (Astral nDIA)"
+            return base
+        if "wt_ip_aftermae" in low:
+            base["biological_replicate"] = rep
+            base["measured_pool"] = "hla_class_i_elution"
+            base["extraction_method"] = "whole_cell_ip"
+            base["prep_protocol"] = "acid_elution_ip"
+            base["ip_antibody"] = "W6/32"
+            base["condition_id"] = "mhc1_tip_mb45_a375_wt_ip_after_mae"
+            base["control_condition_id"] = "mhc1_tip_mb45_a375_wt_ip"
+            base["sample_label"] = f"A-375 WT W6/32 IP after MAE rep {rep} (Astral nDIA)"
+            return base
+        if "wt_ip" in low:
+            base["biological_replicate"] = rep
+            base["measured_pool"] = "hla_class_i_elution"
+            base["extraction_method"] = "whole_cell_ip"
+            base["prep_protocol"] = "acid_elution_ip"
+            base["ip_antibody"] = "W6/32"
+            base["condition_id"] = "mhc1_tip_mb45_a375_wt_ip"
+            base["sample_label"] = f"A-375 WT W6/32 IP rep {rep} (Astral nDIA)"
+            return base
+        if "mae_wt" in low:
+            base["biological_replicate"] = rep
+            base["condition_id"] = "mhc1_tip_mb45_a375_wt_mae"
+            base["control_condition_id"] = "mhc1_tip_mb45_a375_wt_ip"
+            base["sample_label"] = f"A-375 WT MHC1-TIP MAE rep {rep} (Astral nDIA)"
+            return base
+        raise ValueError(f"Unexpected MB_45 run column {run_stem!r}")
+
+    if fname.startswith("MB_46_"):
+        m = re.search(r"PDTF(\d+)$", run_stem, re.IGNORECASE)
+        if not m:
+            raise ValueError(f"Unexpected MB_46 DIA run column {run_stem!r}")
+        num = m.group(1)
+        base["cell_line_name"] = ""
+        base["source_tissue"] = "Tumor fragment"
+        base["mhc_allele_set"] = ""
+        base["search_engine"] = "MSFragger-DIA;MSBooster;DIA-NN 1.8.2"
+        base["condition_id"] = "mhc1_tip_mb46_pdtf_direct_dia"
+        base["biological_replicate"] = f"PDTF{num}"
+        base["contrast_group_id"] = f"mhc1_tip_mb46_pdtf{num}_ndia_vs_dda"
+        # Source-verified acquisition-agnostic pairing label matching MB_46 DDA per fragment (#1852)
+        base["sample_label"] = f"PDTF{num} MHC1-TIP"
+        return base
+
+    raise ValueError(f"Unhandled PXD065279 DIA-NN file {fname!r}")
+
+
+def _mhc1_tip_fragpipe_sample_meta(fname: str, sample_tok: str) -> dict[str, str]:
+    """Resolve verified experimental metadata for one PXD065279 Exploris 480 FragPipe DDA sample."""
+    base: dict[str, str] = {
+        "cell_line_name": "A-375",
+        "source_tissue": "Melanoma",
+        "mhc_allele_set": _MHC1_TIP_A375_HLA1,
+        "mhc_construct": "native_endogenous",
+        "measured_pool": "hla_class_i_mild_acid_elution",
+        "extraction_method": "mild_acid_elution",
+        "prep_protocol": "mild_acid_surface",
+        "ip_antibody": "none",
+        "condition_id": "",
+        "control_condition_id": "",
+        "contrast_group_id": "",
+        "biological_replicate": "",
+        "perturbation_target": "",
+        "perturbation_mode": "none",
+        "absent_machinery": "",
+        "sample_label": sample_tok,
+    }
+    if fname.startswith("MB_30_"):
+        base["contrast_group_id"] = "mhc1_tip_mb30_a375_wt_vs_b2m_ko"
+        if sample_tok == "WT":
+            base["condition_id"] = "mhc1_tip_mb30_a375_wt"
+            base["sample_label"] = "A-375 WT MHC1-TIP (Exploris DDA)"
+        elif sample_tok == "B2M_KO":
+            base["condition_id"] = "mhc1_tip_mb30_a375_b2m_ko"
+            base["control_condition_id"] = "mhc1_tip_mb30_a375_wt"
+            base["mhc_allele_set"] = ""
+            base["mhc_construct"] = "none"
+            base["perturbation_target"] = "B2M"
+            base["perturbation_mode"] = "knockout"
+            base["absent_machinery"] = "B2M"
+            base["sample_label"] = "A-375 B2M-KO MHC1-TIP (Exploris DDA)"
+        else:
+            raise ValueError(f"Unexpected MB_30 sample token {sample_tok!r}")
+        return base
+
+    if fname.startswith("MB_43_"):
+        m = re.match(r"^ifn_(\d+)$", sample_tok, re.IGNORECASE)
+        if not m:
+            raise ValueError(f"Unexpected MB_43 DDA sample token {sample_tok!r}")
+        dose = m.group(1)
+        base["condition_id"] = f"mhc1_tip_mb43_a375_dda_ifng_{dose}ng"
+        base["control_condition_id"] = "" if dose == "0" else "mhc1_tip_mb43_a375_dda_ifng_0ng"
+        base["contrast_group_id"] = f"mhc1_tip_mb43_a375_ifng_{dose}ng_ndia_vs_dda"
+        base["perturbation_target"] = "" if dose == "0" else "IFNG"
+        base["perturbation_mode"] = "none" if dose == "0" else "cytokine"
+        # Source-verified acquisition-agnostic pairing label matching MB_43 Astral nDIA per dose (#1852)
+        base["sample_label"] = f"A-375 MHC1-TIP IFNg {dose}ng"
+        return base
+
+    if fname.startswith("MB_46_"):
+        base["cell_line_name"] = ""
+        base["source_tissue"] = "Tumor fragment"
+        base["mhc_allele_set"] = ""
+        base["condition_id"] = "mhc1_tip_mb46_pdtf_dda"
+        base["biological_replicate"] = f"PDTF{sample_tok}"
+        base["contrast_group_id"] = f"mhc1_tip_mb46_pdtf{sample_tok}_ndia_vs_dda"
+        # Source-verified acquisition-agnostic pairing label matching MB_46 Astral directDIA (#1852)
+        base["sample_label"] = f"PDTF{sample_tok} MHC1-TIP"
+        return base
+
+    if fname.startswith("MB_49_"):
+        m = re.match(r"^([0-9]+[a-z]+)_(ctrl|ifng)_(\d+)$", sample_tok, re.IGNORECASE)
+        if not m:
+            raise ValueError(f"Unexpected MB_49 PDO sample token {sample_tok!r}")
+        pdo_code, arm, rep = m.group(1).lower(), m.group(2).lower(), m.group(3)
+        base["cell_line_name"] = ""
+        base["source_tissue"] = "Colorectal cancer organoid"
+        base["mhc_allele_set"] = ""
+        base["biological_replicate"] = f"{pdo_code}_rep{rep}"
+        base["condition_id"] = f"mhc1_tip_mb49_pdo_{pdo_code}_{arm}"
+        base["control_condition_id"] = "" if arm == "ctrl" else f"mhc1_tip_mb49_pdo_{pdo_code}_ctrl"
+        base["contrast_group_id"] = f"mhc1_tip_mb49_pdo_{pdo_code}_ifng"
+        base["perturbation_target"] = "" if arm == "ctrl" else "IFNG"
+        base["perturbation_mode"] = "none" if arm == "ctrl" else "cytokine"
+        base["sample_label"] = f"CRC PDO {pdo_code} {arm} rep {rep} MHC1-TIP (Exploris DDA)"
+        return base
+
+    if fname.startswith("MB_60_"):
+        base["cell_line_name"] = "JY"
+        base["source_tissue"] = "B-cell"
+        base["mhc_allele_set"] = _MHC1_TIP_JY_HLA1
+        base["condition_id"] = "mhc1_tip_mb60_jy_dda"
+        base["sample_label"] = "JY MHC1-TIP (Exploris DDA)"
+        return base
+
+    raise ValueError(f"Unhandled PXD065279 FragPipe DDA file {fname!r}")
+
+
+def parse_mhc1_tip_2026_astral_mae(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Bhattacharjee 2026 (PMID 41571884 / PXD065279) Orbitrap Astral nDIA & Exploris DDA tables (#1848)."""
+    root = Path(source_dir)
+    reg = load_quantitative_ms_registry().get("mhc1_tip_2026_astral_mae", {})
+    pmid = int(reg.get("pmid", 41571884))
+    study_label = str(
+        reg.get("study_label")
+        or "Bhattacharjee 2026 — MHC1-TIP mild acid elution vs W6/32 IP Orbitrap Astral nDIA & Exploris DDA (PXD065279)"
+    )
+
+    diann_files = (
+        "MB_41_IP_vs_MHC1-TIP_DIANN_report.pr_matrix.tsv",
+        "MB_43_IFNg_A375_DIANN_report.pr_matrix.tsv",
+        "MB_39_TGFb_immunopeptidomes_DIANN_report.pr_matrix.tsv",
+        "MB_45_A375_MHC1-TIP_IP_after_mild_acid_DIANN_report.pr_matrix.tsv",
+        "MB_46_TumourFragments_immunopeptidomes_directDIA_report.pr_matrix.tsv",
+    )
+    fragpipe_files = (
+        "MB_30_A375_WT_and_B2M-KO_MHC1-TIP_fragpipe_combined_peptide.tsv",
+        "MB_43_IFNg_A375_DDA_combined_peptide.tsv",
+        "MB_46_TumourFragments_immunopeptidomes_DDA_fragpipe_combined_peptide.tsv",
+        "MB_49_PDO_immunopeptidomes_DDA_fragpipe_combined_peptide.tsv",
+        "MB_60_JY_DDA_combined_peptide.tsv",
+    )
+
+    parts: list[pd.DataFrame] = []
+
+    for fname in diann_files:
+        fpath = root / fname
+        if not fpath.is_file():
+            continue
+        df = pd.read_csv(fpath, sep="\t", low_memory=False)
+        if df.empty or "Stripped.Sequence" not in df.columns:
+            continue
+        if "Protein.Ids" in df.columns:
+            pids = df["Protein.Ids"].astype("string").fillna("")
+            df = df.loc[~pids.str.startswith("rev_")].copy()
+        pep = (
+            df["Stripped.Sequence"]
+            .astype("string")
+            .fillna("")
+            .str.strip()
+            .str.upper()
+            .str.replace(_NON_AA_RE, "", regex=True)
+        )
+        valid = pep.str.len().ge(5)
+        df = df.loc[valid].reset_index(drop=True)
+        pep = pep.loc[valid].reset_index(drop=True)
+        if df.empty:
+            continue
+
+        mod_seq = (
+            df["Modified.Sequence"].astype("string").fillna("").str.strip()
+            if "Modified.Sequence" in df.columns
+            else pep
+        )
+        mods_raw = mod_seq.where(mod_seq.ne(pep), "")
+        charge = (
+            pd.to_numeric(df["Precursor.Charge"], errors="coerce")
+            .astype("Int64")
+            .astype("string")
+            .fillna("")
+            if "Precursor.Charge" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        parent = _diann_parent_protein(df)
+        row_nums = pd.Series(np.arange(1, len(df) + 1), index=df.index).astype("string")
+        f_tag = re.sub(r"[^a-z0-9]+", "_", fpath.stem.lower()).strip("_")
+
+        run_cols = [c for c in df.columns if str(c).lower().endswith(".raw")]
+        for col in run_cols:
+            run_stem = str(col).replace("\\", "/").rsplit("/", 1)[-1]
+            run_stem = re.sub(r"\.raw$", "", run_stem, flags=re.IGNORECASE)
+            vals = pd.to_numeric(df[col], errors="coerce").astype("float64")
+            vals_arr = vals.to_numpy(dtype=np.float64, na_value=np.nan)
+            obs = vals.notna() & np.isfinite(vals_arr) & vals.gt(0.0)
+            if not bool(obs.any()):
+                continue
+            meta = _mhc1_tip_diann_run_meta(fname, run_stem)
+            idx = df.index[obs]
+            n_obs = len(idx)
+            sub_rows = row_nums.loc[idx].reset_index(drop=True)
+            sub_vals = vals.loc[idx].reset_index(drop=True)
+            is_direct = fname.startswith("MB_46_")
+            is_mbr_off = fname.startswith("MB_41_")
+            parts.append(
+                pd.DataFrame(
+                    {
+                        "measurement_id": f"qms:mhc1_tip:{f_tag}:{run_stem}:" + sub_rows,
+                        "dataset_id": "mhc1_tip_2026_astral_mae",
+                        "pmid": pmid,
+                        "study_label": study_label,
+                        "source_accession": "PXD065279;PMC12923572",
+                        "source_record_id": f"{fname}:{run_stem}:" + sub_rows,
+                        "source_file": fname,
+                        "source_locator": f"file={fname};run={run_stem};row=" + sub_rows,
+                        "sample_id": f"mhc1_tip:ndia:{run_stem}",
+                        "sample_label": meta["sample_label"],
+                        "condition_id": meta["condition_id"],
+                        "control_condition_id": meta["control_condition_id"],
+                        "contrast_group_id": meta["contrast_group_id"],
+                        "biological_replicate": meta["biological_replicate"],
+                        "technical_replicate": "",
+                        "run_id": run_stem,
+                        "organism_name": "Homo sapiens",
+                        "source_organism": "Homo sapiens",
+                        "mhc_species": "Homo sapiens",
+                        "cell_line_name": meta["cell_line_name"],
+                        "source_tissue": meta["source_tissue"],
+                        "mhc_class": "I",
+                        "mhc_allele_set": meta["mhc_allele_set"],
+                        "mhc_construct": meta["mhc_construct"],
+                        "measured_pool": meta["measured_pool"],
+                        "extraction_method": meta["extraction_method"],
+                        "quantification_method": (
+                            "nDIA_MSFraggerDIA_DIANN_precursor_quantity"
+                            if is_direct
+                            else "nDIA_DIANN_precursor_quantity"
+                        ),
+                        "peptide": pep.loc[idx].reset_index(drop=True),
+                        "peptide_modifications_raw": mods_raw.loc[idx].reset_index(drop=True),
+                        "parent_protein_raw": parent.loc[idx].reset_index(drop=True),
+                        "precursor_charge": charge.loc[idx].reset_index(drop=True),
+                        "quantity_kind": "intensity",
+                        "quantitative_value": sub_vals,
+                        "quantitative_raw": sub_vals.map(lambda v: f"{v:.6g}").astype("string"),
+                        "value_status": "observed",
+                        "measurement_unit": "arbitrary_intensity",
+                        "quantity_scale": "raw",
+                        "normalization_method": "",
+                        "eligibility_status": "admitted",
+                        "source_conflict_note": "",
+                        "instrument": "Orbitrap Astral",
+                        "fragmentation": "HCD",
+                        "acquisition_mode": "narrow-window DIA",
+                        "alkylation_state": "mixed",
+                        "fdr_tier": "strict_le_1pct",
+                        "prep_protocol": meta["prep_protocol"],
+                        "ip_antibody": meta["ip_antibody"],
+                        "search_engine": meta["search_engine"],
+                        "processing_pathway": "endogenous_whole_cell",
+                        "perturbation_target": meta["perturbation_target"],
+                        "perturbation_mode": meta["perturbation_mode"],
+                        "absent_machinery": meta["absent_machinery"],
+                        "ms_id_evidence": "msms",
+                        "quantification_level": "precursor",
+                        "is_imputed": pd.Series(False, index=range(n_obs), dtype="boolean"),
+                        "is_match_between_runs": pd.Series(
+                            False if is_mbr_off else pd.NA,
+                            index=range(n_obs),
+                            dtype="boolean",
+                        ),
+                        "quant_metric": "dia_precursor_quantity",
+                        "quant_evidence_type": "dia_library_match",
+                    }
+                )
+            )
+
+    for fname in fragpipe_files:
+        fpath = root / fname
+        if not fpath.is_file():
+            continue
+        df = pd.read_csv(fpath, sep="\t", low_memory=False)
+        if df.empty or "Peptide Sequence" not in df.columns:
+            continue
+        if "Protein" in df.columns:
+            prots = df["Protein"].astype("string").fillna("")
+            df = df.loc[~prots.str.startswith("rev_")].copy()
+        pep = (
+            df["Peptide Sequence"]
+            .astype("string")
+            .fillna("")
+            .str.strip()
+            .str.upper()
+            .str.replace(_NON_AA_RE, "", regex=True)
+        )
+        valid = pep.str.len().ge(5)
+        df = df.loc[valid].reset_index(drop=True)
+        pep = pep.loc[valid].reset_index(drop=True)
+        if df.empty:
+            continue
+
+        prot_id = (
+            df["Protein ID"].astype("string").fillna("").str.strip()
+            if "Protein ID" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        gene = (
+            df["Gene"].astype("string").fillna("").str.strip()
+            if "Gene" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        parent = prot_id.where(gene.eq(""), prot_id + " (" + gene + ")").where(prot_id.ne(""), gene)
+        charges = (
+            df["Charges"].astype("string").fillna("").str.strip()
+            if "Charges" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        row_nums = pd.Series(np.arange(1, len(df) + 1), index=df.index).astype("string")
+        f_tag = re.sub(r"[^a-z0-9]+", "_", fpath.stem.lower()).strip("_")
+
+        mt_cols = [c for c in df.columns if c.endswith(" Match Type")]
+        for mt_col in mt_cols:
+            sample_tok = mt_col[: -len(" Match Type")].strip()
+            int_col = f"{sample_tok} Intensity"
+            sc_col = f"{sample_tok} Spectral Count"
+            if int_col not in df.columns:
+                continue
+            mt_vals = df[mt_col].astype("string").fillna("").str.strip()
+            matched = mt_vals.isin(["MS/MS", "MBR"])
+            if not bool(matched.any()):
+                continue
+            meta = _mhc1_tip_fragpipe_sample_meta(fname, sample_tok)
+            idx = df.index[matched]
+            n_obs = len(idx)
+            sub_rows = row_nums.loc[idx].reset_index(drop=True)
+            sub_mt = mt_vals.loc[idx].reset_index(drop=True)
+            is_mbr = sub_mt.eq("MBR").astype("boolean")
+            raw_int = df.loc[idx, int_col].reset_index(drop=True)
+            val_int = pd.to_numeric(raw_int, errors="coerce").astype("float64")
+            st_int = pd.Series("observed", index=val_int.index, dtype="string")
+            st_int = st_int.where(val_int.notna(), "missing")
+            st_int = st_int.where(~val_int.eq(0.0), "zero_reported")
+            psms = (
+                pd.to_numeric(df.loc[idx, sc_col], errors="coerce")
+                .astype("Int64")
+                .reset_index(drop=True)
+                if sc_col in df.columns
+                else pd.Series(pd.NA, index=range(n_obs), dtype="Int64")
+            )
+            parts.append(
+                pd.DataFrame(
+                    {
+                        "measurement_id": f"qms:mhc1_tip:{f_tag}:{sample_tok}:" + sub_rows,
+                        "dataset_id": "mhc1_tip_2026_astral_mae",
+                        "pmid": pmid,
+                        "study_label": study_label,
+                        "source_accession": "PXD065279;PMC12923572",
+                        "source_record_id": f"{fname}:{sample_tok}:" + sub_rows,
+                        "source_file": fname,
+                        "source_locator": f"file={fname};sample={sample_tok};row=" + sub_rows,
+                        "sample_id": f"mhc1_tip:dda:{f_tag}:{sample_tok}",
+                        "sample_label": meta["sample_label"],
+                        "condition_id": meta["condition_id"],
+                        "control_condition_id": meta["control_condition_id"],
+                        "contrast_group_id": meta["contrast_group_id"],
+                        "biological_replicate": meta["biological_replicate"],
+                        "technical_replicate": "",
+                        "run_id": f"{f_tag}:{sample_tok}",
+                        "organism_name": "Homo sapiens",
+                        "source_organism": "Homo sapiens",
+                        "mhc_species": "Homo sapiens",
+                        "cell_line_name": meta["cell_line_name"],
+                        "source_tissue": meta["source_tissue"],
+                        "mhc_class": "I",
+                        "mhc_allele_set": meta["mhc_allele_set"],
+                        "mhc_construct": meta["mhc_construct"],
+                        "measured_pool": meta["measured_pool"],
+                        "extraction_method": meta["extraction_method"],
+                        "quantification_method": "DDA_FragPipe_IonQuant_MS1_intensity",
+                        "peptide": pep.loc[idx].reset_index(drop=True),
+                        "peptide_modifications_raw": "",
+                        "parent_protein_raw": parent.loc[idx].reset_index(drop=True),
+                        "precursor_charge": charges.loc[idx].reset_index(drop=True),
+                        "quantity_kind": "intensity",
+                        "quantitative_value": val_int,
+                        "quantitative_raw": raw_int.astype("string").fillna(""),
+                        "value_status": st_int,
+                        "measurement_unit": "arbitrary_intensity",
+                        "quantity_scale": "raw",
+                        "normalization_method": "",
+                        "eligibility_status": "admitted",
+                        "source_conflict_note": "",
+                        "instrument": "Orbitrap Exploris 480",
+                        "fragmentation": "HCD",
+                        "acquisition_mode": "DDA",
+                        "alkylation_state": "mixed",
+                        "fdr_tier": "strict_le_1pct",
+                        "prep_protocol": meta["prep_protocol"],
+                        "ip_antibody": meta["ip_antibody"],
+                        "search_engine": "FragPipe 22.0 (MSFragger + MSBooster + IonQuant)",
+                        "processing_pathway": "endogenous_whole_cell",
+                        "perturbation_target": meta["perturbation_target"],
+                        "perturbation_mode": meta["perturbation_mode"],
+                        "absent_machinery": meta["absent_machinery"],
+                        "ms_id_evidence": np.where(
+                            is_mbr.fillna(False), "match_between_runs", "msms"
+                        ),
+                        "quantification_level": "peptide",
+                        "is_imputed": pd.Series(False, index=range(n_obs), dtype="boolean"),
+                        "is_match_between_runs": is_mbr,
+                        "n_supporting_psms": psms,
+                        "quant_metric": "ms1_intensity",
+                        "quant_evidence_type": np.where(
+                            is_mbr.fillna(False), "mbr_transfer", "msms_direct"
+                        ),
+                    }
+                )
+            )
+
+    if not parts:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
+def parse_melanoma_2026_astral_shla(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Melanoma 2026 (PMID 42901311 / PXD078553) paired tissue vs plasma sHLA Astral nDIA workbook (#1848)."""
+    root = Path(source_dir)
+    wb_path = root / "Melanoma_plasma_Tissue_complete.xlsx"
+    if not wb_path.is_file():
+        raise FileNotFoundError(f"Melanoma 2026 Astral sHLA workbook not found: {wb_path}")
+    reg = load_quantitative_ms_registry().get("melanoma_2026_astral_shla", {})
+    pmid = int(reg.get("pmid", 42901311))
+    study_label = str(
+        reg.get("study_label")
+        or "Melanoma 2026 — Paired tumor mHLA vs pre-surgery plasma sHLA Orbitrap Astral nDIA (PXD078553)"
+    )
+
+    xl = pd.ExcelFile(wb_path)
+    parts: list[pd.DataFrame] = []
+    sheet_re = re.compile(r"^Patient(\d+)_(tissue|plasma)$", re.IGNORECASE)
+
+    for sheet_name in xl.sheet_names:
+        m_sh = sheet_re.match(str(sheet_name).strip())
+        if not m_sh:
+            continue
+        patient_num = int(m_sh.group(1))
+        compartment = m_sh.group(2).lower()
+        if patient_num not in _MELANOMA_2026_PATIENT_META:
+            continue
+        patient_code, alleles = _MELANOMA_2026_PATIENT_META[patient_num]
+
+        df = pd.read_excel(wb_path, sheet_name=sheet_name)
+        if df.empty or "Peptide" not in df.columns:
+            continue
+        if "Database" in df.columns:
+            df = df.loc[
+                df["Database"].astype("string").fillna("").str.strip().str.upper().eq("TARGET")
+            ].copy()
+        if "Found By" in df.columns:
+            df = df.loc[
+                df["Found By"].astype("string").fillna("").str.strip().eq("DB Search")
+            ].copy()
+        if df.empty:
+            continue
+
+        area_cols = [c for c in df.columns if str(c).startswith("Area")]
+        if not area_cols:
+            continue
+        area_col = area_cols[0]
+
+        pep = (
+            df["Peptide"]
+            .astype("string")
+            .fillna("")
+            .str.strip()
+            .str.upper()
+            .str.replace(_NON_AA_RE, "", regex=True)
+        )
+        valid = pep.str.len().ge(5)
+        df = df.loc[valid].reset_index(drop=True)
+        pep = pep.loc[valid].reset_index(drop=True)
+        if df.empty:
+            continue
+
+        ptm_sum = (
+            df["PTM"].astype("string").fillna("").str.strip()
+            if "PTM" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        tag_seq = (
+            df["tag(>=0.0%)"].astype("string").fillna("").str.strip()
+            if "tag(>=0.0%)" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        has_ptm_m = ptm_sum.ne("") | (tag_seq.ne("") & tag_seq.ne(pep))
+        both_ptm = ptm_sum.ne("") & tag_seq.ne("")
+        mods_nonempty = tag_seq.where(tag_seq.ne(""), ptm_sum).where(
+            ~both_ptm, ptm_sum + " | " + tag_seq
+        )
+        mods_raw = pd.Series("", index=df.index, dtype="string").where(~has_ptm_m, mods_nonempty)
+
+        charge = (
+            pd.to_numeric(df["z"], errors="coerce").astype("Int64").astype("string").fillna("")
+            if "z" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        area_val = pd.to_numeric(df[area_col], errors="coerce").astype("float64")
+        rt_min = (
+            pd.to_numeric(df["RT"], errors="coerce").astype("float64")
+            if "RT" in df.columns
+            else pd.Series(np.nan, index=df.index, dtype="float64")
+        )
+        rt_min = rt_min.where(rt_min >= 0.0, np.nan)
+        acc = (
+            df["Accession"].astype("string").fillna("").str.strip()
+            if "Accession" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        gene = (
+            df["Gene"].astype("string").fillna("").str.strip()
+            if "Gene" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        parent = acc.where(gene.eq(""), acc + " (" + gene + ")").where(acc.ne(""), gene)
+        src_file = (
+            df["Source File"]
+            .astype("string")
+            .fillna("")
+            .str.strip()
+            .str.replace(r"\.raw$", "", regex=True)
+            if "Source File" in df.columns
+            else pd.Series("", index=df.index, dtype="string")
+        )
+        run_id_val = (
+            str(src_file.loc[src_file.ne("")].iloc[0])
+            if bool(src_file.ne("").any())
+            else f"{patient_code}_{compartment}"
+        )
+
+        work = pd.DataFrame(
+            {
+                "peptide": pep,
+                "mods_raw": mods_raw,
+                "charge": charge,
+                "area": area_val,
+                "rt_min": rt_min,
+                "parent": parent,
+            }
+        )
+        work = (
+            work.sort_values("area", ascending=False, na_position="last")
+            .drop_duplicates(subset=["peptide", "mods_raw", "charge"], keep="first")
+            .reset_index(drop=True)
+        )
+        n_obs = len(work)
+        row_idx = pd.Series(np.arange(1, n_obs + 1), dtype="string")
+        v_status = pd.Series("observed", index=work.index, dtype="string")
+        v_status = v_status.where(work["area"].notna(), "missing")
+        v_status = v_status.where(~work["area"].eq(0.0), "zero_reported")
+
+        is_plasma = compartment == "plasma"
+        parts.append(
+            pd.DataFrame(
+                {
+                    "measurement_id": f"qms:melanoma2026:p{patient_num}:{compartment}:" + row_idx,
+                    "dataset_id": "melanoma_2026_astral_shla",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": "PXD078553;PMC13813490",
+                    "source_record_id": f"{sheet_name}:" + row_idx,
+                    "source_file": wb_path.name,
+                    "source_locator": f"sheet={sheet_name};col={area_col};row=" + row_idx,
+                    "sample_id": f"melanoma2026:p{patient_num}_{patient_code}:{compartment}",
+                    "sample_label": (
+                        f"Melanoma patient {patient_num} ({patient_code}) pre-surgery plasma sHLA-I"
+                        if is_plasma
+                        else f"Melanoma patient {patient_num} ({patient_code}) tumor tissue mHLA-I"
+                    ),
+                    "condition_id": f"melanoma_2026_p{patient_num}_{compartment}",
+                    "control_condition_id": (
+                        f"melanoma_2026_p{patient_num}_tissue" if is_plasma else ""
+                    ),
+                    "contrast_group_id": f"melanoma_2026_p{patient_num}_tissue_vs_shla",
+                    "biological_replicate": f"patient_{patient_num}_{patient_code}",
+                    "technical_replicate": "",
+                    "run_id": run_id_val,
+                    "organism_name": "Homo sapiens",
+                    "source_organism": "Homo sapiens",
+                    "mhc_species": "Homo sapiens",
+                    "cell_line_name": "",
+                    "source_tissue": "Plasma" if is_plasma else "Melanoma",
+                    "mhc_class": "I",
+                    "mhc_allele_set": alleles,
+                    "mhc_construct": "native_endogenous",
+                    "measured_pool": (
+                        "plasma_shla_class_i_elution" if is_plasma else "hla_class_i_elution"
+                    ),
+                    "extraction_method": "biofluid_native" if is_plasma else "whole_cell_ip",
+                    "quantification_method": "nDIA_PEAKS_MS1_area",
+                    "peptide": work["peptide"],
+                    "peptide_modifications_raw": work["mods_raw"],
+                    "parent_protein_raw": work["parent"],
+                    "precursor_charge": work["charge"],
+                    "quantity_kind": "area",
+                    "quantitative_value": work["area"],
+                    "quantitative_raw": work["area"]
+                    .map(lambda v: f"{v:.6g}" if pd.notna(v) else "")
+                    .astype("string"),
+                    "value_status": v_status,
+                    "measurement_unit": "peak_area",
+                    "quantity_scale": "raw",
+                    "normalization_method": "",
+                    "eligibility_status": "admitted",
+                    "source_conflict_note": "",
+                    "instrument": "Orbitrap Astral",
+                    "fragmentation": "HCD",
+                    "acquisition_mode": "narrow-window DIA",
+                    "alkylation_state": "mixed",
+                    "fdr_tier": "strict_le_1pct",
+                    "prep_protocol": "secreted_mhc_ip" if is_plasma else "acid_elution_ip",
+                    "ip_antibody": "W6/32",
+                    "search_engine": "PEAKS 12.5",
+                    "processing_pathway": "endogenous_whole_cell",
+                    "ms_id_evidence": "msms",
+                    "quantification_level": "precursor",
+                    "is_imputed": pd.Series(False, index=range(n_obs), dtype="boolean"),
+                    "is_match_between_runs": pd.Series(False, index=range(n_obs), dtype="boolean"),
+                    "retention_time_min": work["rt_min"],
+                    "quant_metric": "ms1_area",
+                    "quant_evidence_type": "msms_direct",
+                }
+            )
+        )
+
+    if not parts:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
+def _parse_spectronaut_faims_dia_pivot(
+    fpath: Path,
+    *,
+    dataset_id: str,
+    pmid: int,
+    study_label: str,
+    source_accession: str,
+    line_slug: str,
+    cell_line_name: str,
+    source_tissue: str,
+    mhc_allele_set: str,
+    drug_arm_token: str,
+    perturbation_target: str,
+    perturbation_mode: str,
+    inhibitor_compound: str,
+    inhibitor_concentration_um: float,
+) -> list[pd.DataFrame]:
+    """Parse one Spectronaut 17.6 FAIMS-DIA directDIA Pivot TSV (skipping 'Filtered' cells) (#1848)."""
+    df = pd.read_csv(fpath, sep="\t", low_memory=False)
+    if df.empty or "EG.PrecursorId" not in df.columns:
+        return []
+
+    prec_raw = df["EG.PrecursorId"].astype("string").fillna("").str.strip()
+    split_chg = prec_raw.str.rsplit(".", n=1, expand=True)
+    mod_seq_body = split_chg[0].astype("string").fillna("").str.strip()
+    charge = (
+        split_chg[1].astype("string").fillna("").str.strip()
+        if split_chg.shape[1] > 1
+        else pd.Series("", index=df.index, dtype="string")
+    )
+    bare_pep = (
+        mod_seq_body.str.replace(r"\[[^\]]*\]", "", regex=True)
+        .str.strip("_")
+        .str.upper()
+        .str.replace(_NON_AA_RE, "", regex=True)
+    )
+    valid = bare_pep.str.len().ge(5)
+    df = df.loc[valid].reset_index(drop=True)
+    bare_pep = bare_pep.loc[valid].reset_index(drop=True)
+    mod_seq_body = mod_seq_body.loc[valid].reset_index(drop=True)
+    charge = charge.loc[valid].reset_index(drop=True)
+    if df.empty:
+        return []
+
+    mods_raw = mod_seq_body.where(mod_seq_body.str.contains(r"\[", regex=True), "")
+    prot = (
+        df["PG.ProteinGroups"].astype("string").fillna("").str.strip()
+        if "PG.ProteinGroups" in df.columns
+        else pd.Series("", index=df.index, dtype="string")
+    )
+    gene = (
+        df["PG.Genes"].astype("string").fillna("").str.strip()
+        if "PG.Genes" in df.columns
+        else pd.Series("", index=df.index, dtype="string")
+    )
+    parent = prot.where(gene.eq(""), prot + " (" + gene + ")").where(prot.ne(""), gene)
+    row_nums = pd.Series(np.arange(1, len(df) + 1), index=df.index).astype("string")
+
+    parts: list[pd.DataFrame] = []
+    for col in df.columns:
+        m_col = _SPECTRONAUT_QTY_COL_RE.match(str(col))
+        if not m_col:
+            continue
+        run_tok = m_col.group(1).strip()
+        m_meta = _SPECTRONAUT_RUN_META_RE.match(run_tok)
+        if not m_meta:
+            raise ValueError(f"Unexpected Spectronaut FAIMS-DIA run column {col!r}")
+        arm_raw = m_meta.group("arm")
+        cv_val = m_meta.group("cv")
+        bio_rep = m_meta.group("rep")
+        is_drug = arm_raw.lower() == drug_arm_token.lower()
+        cv_slug = cv_val.replace("-", "neg")
+
+        col_prefix = str(col)[: -len(".EG.TotalQuantity (Settings)")]
+        qv_col = f"{col_prefix}.EG.Qvalue"
+        rt_col = f"{col_prefix}.EG.MeanApexRT"
+
+        qty = pd.to_numeric(df[col], errors="coerce").astype("float64")
+        qval = (
+            pd.to_numeric(df[qv_col], errors="coerce").astype("float64")
+            if qv_col in df.columns
+            else pd.Series(np.nan, index=df.index, dtype="float64")
+        )
+        rt_min = (
+            pd.to_numeric(df[rt_col], errors="coerce").astype("float64")
+            if rt_col in df.columns
+            else pd.Series(np.nan, index=df.index, dtype="float64")
+        )
+        rt_min = rt_min.where(rt_min >= 0.0, np.nan)
+
+        qty_arr = qty.to_numpy(dtype=np.float64, na_value=np.nan)
+        obs = qty.notna() & np.isfinite(qty_arr) & qty.gt(0.0) & (qval.isna() | qval.le(0.01))
+        if not bool(obs.any()):
+            continue
+
+        idx = df.index[obs]
+        n_obs = len(idx)
+        sub_rows = row_nums.loc[idx].reset_index(drop=True)
+        sub_qty = qty.loc[idx].reset_index(drop=True)
+        ctrl_cond = f"{dataset_id}_{line_slug}_ctrl_cv{cv_slug}"
+        arm_cond = (
+            f"{dataset_id}_{line_slug}_{drug_arm_token.lower()}_cv{cv_slug}"
+            if is_drug
+            else ctrl_cond
+        )
+        parts.append(
+            pd.DataFrame(
+                {
+                    "measurement_id": f"qms:{dataset_id}:{run_tok}:" + sub_rows,
+                    "dataset_id": dataset_id,
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": source_accession,
+                    "source_record_id": f"{fpath.name}:{run_tok}:" + sub_rows,
+                    "source_file": fpath.name,
+                    "source_locator": f"file={fpath.name};run={run_tok};row=" + sub_rows,
+                    "sample_id": f"{dataset_id}:{run_tok}",
+                    "sample_label": (f"{cell_line_name} {arm_raw} FAIMS CV {cv_val}V bio{bio_rep}"),
+                    "condition_id": arm_cond,
+                    "control_condition_id": ctrl_cond if is_drug else "",
+                    "contrast_group_id": f"{dataset_id}_{line_slug}_{drug_arm_token.lower()}_cv{cv_slug}",
+                    "biological_replicate": f"bio{bio_rep}",
+                    "technical_replicate": "",
+                    "run_id": run_tok,
+                    "organism_name": "Homo sapiens",
+                    "source_organism": "Homo sapiens",
+                    "mhc_species": "Homo sapiens",
+                    "cell_line_name": cell_line_name,
+                    "source_tissue": source_tissue,
+                    "mhc_class": "I",
+                    "mhc_allele_set": mhc_allele_set,
+                    "mhc_construct": "native_endogenous",
+                    "measured_pool": "hla_class_i_elution",
+                    "extraction_method": "whole_cell_ip",
+                    "quantification_method": "FAIMS_DIA_Spectronaut_directDIA_quantity",
+                    "peptide": bare_pep.loc[idx].reset_index(drop=True),
+                    "peptide_modifications_raw": mods_raw.loc[idx].reset_index(drop=True),
+                    "parent_protein_raw": parent.loc[idx].reset_index(drop=True),
+                    "precursor_charge": charge.loc[idx].reset_index(drop=True),
+                    "quantity_kind": "intensity",
+                    "quantitative_value": sub_qty,
+                    "quantitative_raw": sub_qty.map(lambda v: f"{v:.6g}").astype("string"),
+                    "value_status": "observed",
+                    "measurement_unit": "arbitrary_intensity",
+                    "quantity_scale": "raw",
+                    "normalization_method": "",
+                    "eligibility_status": "admitted",
+                    "source_conflict_note": "",
+                    "instrument": "Orbitrap Exploris 480",
+                    "fragmentation": "HCD",
+                    "acquisition_mode": "DIA",
+                    "ion_mobility_mode": "FAIMS",
+                    "faims_cv_voltages": cv_val,
+                    "alkylation_state": "alkylated",
+                    "fdr_tier": "strict_le_1pct",
+                    "prep_protocol": "acid_elution_ip",
+                    "ip_antibody": "W6/32",
+                    "search_engine": "Spectronaut 17.6",
+                    "processing_pathway": "endogenous_whole_cell",
+                    "perturbation_target": perturbation_target if is_drug else "",
+                    "perturbation_mode": perturbation_mode if is_drug else "none",
+                    "inhibitor_compound": inhibitor_compound if is_drug else "",
+                    "inhibitor_concentration_um": (
+                        inhibitor_concentration_um if is_drug else np.nan
+                    ),
+                    "ms_id_evidence": "msms",
+                    "quantification_level": "precursor",
+                    "is_imputed": pd.Series(False, index=range(n_obs), dtype="boolean"),
+                    "is_match_between_runs": pd.Series(False, index=range(n_obs), dtype="boolean"),
+                    "identification_qvalue": qval.loc[idx].reset_index(drop=True),
+                    "retention_time_min": rt_min.loc[idx].reset_index(drop=True),
+                    "quant_metric": "dia_precursor_quantity",
+                    "quant_evidence_type": "dia_library_match",
+                }
+            )
+        )
+    return parts
+
+
+def parse_uorf_2025_faims_dia(source_dir: str | Path) -> pd.DataFrame:
+    """Parse uORF 2025 (PMID 40866359 / PXD057839) FAIMS-DIA Spectronaut directDIA Pivot tables (#1848)."""
+    root = Path(source_dir)
+    reg = load_quantitative_ms_registry().get("uorf_2025_faims_dia", {})
+    pmid = int(reg.get("pmid", 40866359))
+    study_label = str(
+        reg.get("study_label")
+        or "uORF 2025 — FAIMS-DIA Spectronaut directDIA cancer HLA-I (± paclitaxel, PXD057839)"
+    )
+
+    parts: list[pd.DataFrame] = []
+    for fname, (slug, cell_line, tissue, alleles) in _UORF_2025_CELL_LINE_META.items():
+        fpath = root / fname
+        if not fpath.is_file():
+            continue
+        parts.extend(
+            _parse_spectronaut_faims_dia_pivot(
+                fpath,
+                dataset_id="uorf_2025_faims_dia",
+                pmid=pmid,
+                study_label=study_label,
+                source_accession="PXD057839;PMC12391379",
+                line_slug=slug,
+                cell_line_name=cell_line,
+                source_tissue=tissue,
+                mhc_allele_set=alleles,
+                drug_arm_token="PTX",
+                perturbation_target="TUBB",
+                perturbation_mode="drug",
+                inhibitor_compound="paclitaxel",
+                inhibitor_concentration_um=1.0,
+            )
+        )
+
+    if not parts:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
+def parse_torres_fernandez_2026_h1048_faims_dia(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Torres-Fernandez 2026 (PMID 42711693 / PXD066995) NCI-H1048 FAIMS-DIA directDIA tables (#1848)."""
+    root = Path(source_dir)
+    reg = load_quantitative_ms_registry().get("torres_fernandez_2026_h1048_faims_dia", {})
+    pmid = int(reg.get("pmid", 42711693))
+    study_label = str(
+        reg.get("study_label")
+        or "Torres-Fernandez 2026 — NCI-H1048 SCLC FAIMS-DIA Spectronaut directDIA (± SMG1i, PXD066995)"
+    )
+
+    parts: list[pd.DataFrame] = []
+    for fname in (
+        "H1048_SMG1i_directDIA_CV_-50_no-rep3_Report_immunopeptidomics_v2_Pivot.xls",
+        "H1048_SMG1i_directDIA_CV_-65_no-rep3_Report_immunopeptidomics_v2_Pivot.xls",
+    ):
+        fpath = root / fname
+        if not fpath.is_file():
+            continue
+        parts.extend(
+            _parse_spectronaut_faims_dia_pivot(
+                fpath,
+                dataset_id="torres_fernandez_2026_h1048_faims_dia",
+                pmid=pmid,
+                study_label=study_label,
+                source_accession="PXD066995;PMC13551691",
+                line_slug="nci_h1048",
+                cell_line_name="NCI-H1048",
+                source_tissue="Small cell lung carcinoma",
+                mhc_allele_set=_H1048_HLA1,
+                drug_arm_token="SMG1i",
+                perturbation_target="SMG1",
+                perturbation_mode="inhibitor",
+                inhibitor_compound="SMG1i",
+                inhibitor_concentration_um=0.5,
+            )
+        )
+
+    if not parts:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
+def parse_willems_2025_diapasef_hela(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Willems 2025 (PMID 41166551 / PXD063560) HeLa timsTOF SCP dia-PASEF + diaTracer + TIMS2Rescore report (#1848)."""
+    import zipfile
+
+    root = Path(source_dir)
+    zp = root / "multiengine_pipeline_diaTracer.zip"
+    if not zp.is_file():
+        raise FileNotFoundError(f"Willems 2025 diaTracer zip archive not found: {zp}")
+    reg = load_quantitative_ms_registry().get("willems_2025_diapasef_hela", {})
+    pmid = int(reg.get("pmid", 41166551))
+    study_label = str(
+        reg.get("study_label")
+        or "Willems 2025 — HeLa timsTOF SCP dia-PASEF + diaTracer + TIMS2Rescore (± Listeria, PXD063560)"
+    )
+
+    with zipfile.ZipFile(zp) as zf:
+        pq_members = [n for n in zf.namelist() if n.endswith("report.parquet")]
+        if not pq_members:
+            raise FileNotFoundError(f"report.parquet not found inside {zp}")
+        with zf.open(pq_members[0]) as fh:
+            raw = pd.read_parquet(fh)
+
+    if raw.empty or "Stripped.Sequence" not in raw.columns:
+        return empty_quantitative_ms_frame()
+
+    if "Decoy" in raw.columns:
+        raw = raw.loc[pd.to_numeric(raw["Decoy"], errors="coerce").fillna(0).eq(0)].copy()
+
+    qval = (
+        pd.to_numeric(raw["Q.Value"], errors="coerce").astype("float64")
+        if "Q.Value" in raw.columns
+        else pd.Series(np.nan, index=raw.index, dtype="float64")
+    )
+    qty = (
+        pd.to_numeric(raw["Precursor.Quantity"], errors="coerce").astype("float64")
+        if "Precursor.Quantity" in raw.columns
+        else pd.Series(np.nan, index=raw.index, dtype="float64")
+    )
+    pep = (
+        raw["Stripped.Sequence"]
+        .astype("string")
+        .fillna("")
+        .str.strip()
+        .str.upper()
+        .str.replace(_NON_AA_RE, "", regex=True)
+    )
+    keep = pep.str.len().ge(5) & (qval.isna() | qval.le(0.01)) & qty.notna() & qty.gt(0.0)
+    raw = raw.loc[keep].reset_index(drop=True)
+    pep = pep.loc[keep].reset_index(drop=True)
+    qval = qval.loc[keep].reset_index(drop=True)
+    qty = qty.loc[keep].reset_index(drop=True)
+    if raw.empty:
+        return empty_quantitative_ms_frame()
+
+    run_s = raw["Run"].astype("string").fillna("").str.strip()
+    is_listeria_run = run_s.str.contains("helalis", case=False, regex=False)
+    rep_s = run_s.str.extract(r"helalis?_(\d+)", flags=re.IGNORECASE)[0].fillna("")
+    pids = (
+        raw["Protein.Ids"].astype("string").fillna("").str.strip()
+        if "Protein.Ids" in raw.columns
+        else pd.Series("", index=raw.index, dtype="string")
+    )
+    is_bacterial_pep = pids.str.contains("_LISMG", case=False, regex=False) & ~pids.str.contains(
+        "_HUMAN", case=False, regex=False
+    )
+    src_org = pd.Series(
+        np.where(is_bacterial_pep, "Listeria monocytogenes", "Homo sapiens"),
+        index=raw.index,
+        dtype="string",
+    )
+    mod_seq = (
+        raw["Modified.Sequence"].astype("string").fillna("").str.strip()
+        if "Modified.Sequence" in raw.columns
+        else pep
+    )
+    mods_raw = mod_seq.where(mod_seq.ne(pep), "")
+    charge = (
+        pd.to_numeric(raw["Precursor.Charge"], errors="coerce")
+        .astype("Int64")
+        .astype("string")
+        .fillna("")
+        if "Precursor.Charge" in raw.columns
+        else pd.Series("", index=raw.index, dtype="string")
+    )
+    rt_min = (
+        pd.to_numeric(raw["RT"], errors="coerce").astype("float64")
+        if "RT" in raw.columns
+        else pd.Series(np.nan, index=raw.index, dtype="float64")
+    )
+    rt_min = rt_min.where(rt_min >= 0.0, np.nan)
+    im_v = (
+        pd.to_numeric(raw["IM"], errors="coerce").astype("float64")
+        if "IM" in raw.columns
+        else pd.Series(np.nan, index=raw.index, dtype="float64")
+    )
+    im_v = im_v.where(im_v > 0.0, np.nan)
+
+    row_idx = pd.Series(np.arange(1, len(raw) + 1), dtype="string")
+    out = pd.DataFrame(
+        {
+            "measurement_id": "qms:willems2025:diapasef:" + row_idx,
+            "dataset_id": "willems_2025_diapasef_hela",
+            "pmid": pmid,
+            "study_label": study_label,
+            "source_accession": "PXD063560;PMC12687359",
+            "source_record_id": "report.parquet:" + row_idx,
+            "source_file": zp.name,
+            "source_locator": "member=report.parquet;row=" + row_idx,
+            "sample_id": "willems2025:diapasef:" + run_s,
+            "sample_label": np.where(
+                is_listeria_run,
+                "HeLa + Listeria monocytogenes rep " + rep_s + " (dia-PASEF)",
+                "HeLa uninfected rep " + rep_s + " (dia-PASEF)",
+            ),
+            "condition_id": np.where(
+                is_listeria_run,
+                "willems_2025_hela_listeria",
+                "willems_2025_hela_uninfected",
+            ),
+            "control_condition_id": np.where(is_listeria_run, "willems_2025_hela_uninfected", ""),
+            "contrast_group_id": "willems_2025_hela_listeria_infection",
+            "biological_replicate": rep_s,
+            "technical_replicate": "",
+            "run_id": run_s,
+            "organism_name": "Homo sapiens",
+            "source_organism": src_org,
+            "mhc_species": "Homo sapiens",
+            "cell_line_name": "HeLa",
+            "source_tissue": "Cervical carcinoma",
+            "mhc_class": "I",
+            "mhc_allele_set": _HELA_HLA1,
+            "mhc_construct": "native_endogenous",
+            "measured_pool": "hla_class_i_elution",
+            "extraction_method": "whole_cell_ip",
+            "quantification_method": "DIA_PASEF_diaTracer_TIMS2Rescore_DIANN_quantity",
+            "peptide": pep,
+            "peptide_modifications_raw": mods_raw,
+            "parent_protein_raw": pids,
+            "precursor_charge": charge,
+            "quantity_kind": "intensity",
+            "quantitative_value": qty,
+            "quantitative_raw": qty.map(lambda v: f"{v:.6g}").astype("string"),
+            "value_status": "observed",
+            "measurement_unit": "arbitrary_intensity",
+            "quantity_scale": "raw",
+            "normalization_method": "",
+            "eligibility_status": "admitted",
+            "source_conflict_note": "",
+            "instrument": "timsTOF SCP",
+            "fragmentation": "CID",
+            "acquisition_mode": "DIA-PASEF",
+            "ion_mobility_mode": "TIMS",
+            "alkylation_state": "open_cysteinylation",
+            "fdr_tier": "strict_le_1pct",
+            "prep_protocol": "acid_elution_ip",
+            "ip_antibody": "W6/32",
+            "search_engine": "diaTracer;MSFragger;Comet;Sage;PEAKS Studio 12.5;TIMS2Rescore;DIA-NN",
+            "processing_pathway": "endogenous_whole_cell",
+            "perturbation_target": np.where(is_listeria_run, "Listeria monocytogenes", ""),
+            "perturbation_mode": np.where(is_listeria_run, "infection", "none"),
+            "ms_id_evidence": "msms",
+            "quantification_level": "precursor",
+            "is_imputed": pd.Series(False, index=raw.index, dtype="boolean"),
+            "is_match_between_runs": pd.Series(False, index=raw.index, dtype="boolean"),
+            "identification_qvalue": qval,
+            "retention_time_min": rt_min,
+            "ion_mobility_inv_k0": im_v,
+            "quant_metric": "dia_precursor_quantity",
+            "quant_evidence_type": "dia_library_match",
+        }
+    )
+    return _finalize_quantitative_frame(out)
+
+
 def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered quantitative MS study from verified source files."""
     src = Path(source_dir)
@@ -12547,6 +13786,21 @@ def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> p
 
     if dataset_id == "lannan_2025_monoallelic_hladr":
         return parse_lannan_2025_monoallelic_hladr(src)
+
+    if dataset_id == "mhc1_tip_2026_astral_mae":
+        return parse_mhc1_tip_2026_astral_mae(src)
+
+    if dataset_id == "melanoma_2026_astral_shla":
+        return parse_melanoma_2026_astral_shla(src)
+
+    if dataset_id == "uorf_2025_faims_dia":
+        return parse_uorf_2025_faims_dia(src)
+
+    if dataset_id == "torres_fernandez_2026_h1048_faims_dia":
+        return parse_torres_fernandez_2026_h1048_faims_dia(src)
+
+    if dataset_id == "willems_2025_diapasef_hela":
+        return parse_willems_2025_diapasef_hela(src)
 
     raise ValueError(
         f"No quantitative MS ingestion adapter registered for dataset_id={dataset_id!r}"
