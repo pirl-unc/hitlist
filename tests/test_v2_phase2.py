@@ -145,6 +145,71 @@ class _FakeMhcCatalog:
                 alpha_entry=_FakeChainEntry(gene="DQA1"),
                 beta_entry=_FakeChainEntry(gene="DQB1"),
             )
+        # Faithful IPD-IMGT/HLA groove fixtures from mhcseqs for promoted SysteMHC/IEDB alleles (#1827)
+        real_class1 = {
+            "HLA-A*24:02": (
+                "A",
+                "GSHSMRYFSTSVSRPGRGEPRFIAVGYVDDTQF",
+                "GSHTLQMMFGCDVGSDGRFLRGYHQYAYDGKDY",
+            ),
+            "HLA-B*15:11": (
+                "B",
+                "GSHSMRYFYTAMSRPGRGEPRFIAVGYVDDTQF",
+                "GSHTLQRMYGCDVGPDGRLLRGHDQSAYDGKDY",
+            ),
+            "HLA-B*27:05": (
+                "B",
+                "GSHSMRYFHTSVSRPGRGEPRFITVGYVDDTLF",
+                "GSHTLQNMYGCDVGPDGRLLRGYHQDAYDGKDY",
+            ),
+            "HLA-B*35:01": (
+                "B",
+                "GSHSMRYFYTAMSRPGRGEPRFIAVGYVDDTQF",
+                "GSHIIQRMYGCDLGPDGRLLRGHDQSAYDGKDY",
+            ),
+            "HLA-C*03:03": (
+                "C",
+                "GSHSMRYFYTAVSRPGRGEPHFIAVGYVDDTQF",
+                "RSHIIQRMYGCDVGPDGRLLRGYDQYAYDGKDY",
+            ),
+        }
+        if tok in real_class1:
+            gene, g1, g2 = real_class1[tok]
+            return _FakeEctodomain(
+                allele=tok,
+                mhc_class="I",
+                species="Homo sapiens",
+                species_category="human",
+                groove1=g1,
+                groove2=g2,
+                alpha_entry=_FakeChainEntry(gene=gene),
+            )
+        real_class2_dr = {
+            "HLA-DRB1*10:01": ("DRB1", "GDTRPRFLEEVKFECHFFNGTERVRLLERRVHN"),
+            "HLA-DRA*01:01/DRB1*10:01": ("DRB1", "GDTRPRFLEEVKFECHFFNGTERVRLLERRVHN"),
+            "HLA-DRA*01:01/HLA-DRB1*10:01": ("DRB1", "GDTRPRFLEEVKFECHFFNGTERVRLLERRVHN"),
+            "HLA-DRB1*11:01": ("DRB1", "GDTRPRFLEYSTSECHFFNGTERVRFLDRYFYN"),
+            "HLA-DRA*01:01/DRB1*11:01": ("DRB1", "GDTRPRFLEYSTSECHFFNGTERVRFLDRYFYN"),
+            "HLA-DRA*01:01/HLA-DRB1*11:01": ("DRB1", "GDTRPRFLEYSTSECHFFNGTERVRFLDRYFYN"),
+            "HLA-DRB3*01:01": ("DRB3", "GDTRPRFLELRKSECHFFNGTERVRYLDRYFHN"),
+            "HLA-DRA*01:01/DRB3*01:01": ("DRB3", "GDTRPRFLELRKSECHFFNGTERVRYLDRYFHN"),
+            "HLA-DRA*01:01/HLA-DRB3*01:01": ("DRB3", "GDTRPRFLELRKSECHFFNGTERVRYLDRYFHN"),
+        }
+        if tok in real_class2_dr:
+            b_gene, g2 = real_class2_dr[tok]
+            b_tok = tok.split("/")[-1]
+            if not b_tok.startswith("HLA-"):
+                b_tok = f"HLA-{b_tok}"
+            return _FakeEctodomain(
+                allele=f"HLA-DRA*01:01/{b_tok}",
+                mhc_class="II",
+                species="Homo sapiens",
+                species_category="human",
+                groove1="IKEEHVIIQAEFYLNPDQSGEFMFDFDGDEIFH",
+                groove2=g2,
+                alpha_entry=_FakeChainEntry(gene="DRA"),
+                beta_entry=_FakeChainEntry(gene=b_gene),
+            )
         if tok in {"HLA-E*01:01", "HLA-E*01:03"}:
             return _FakeEctodomain(
                 allele=tok,
@@ -7298,6 +7363,7 @@ def test_other_assays_migration_and_systemhc_promotion_1827(tmp_path: Path) -> N
         systemhc_atlas_path=sys_csv,
         structural_registers_path="",
         proteome_sources=[],
+        mhc_catalog=_FakeMhcCatalog(),
         verify=True,
         verbose=False,
     )
