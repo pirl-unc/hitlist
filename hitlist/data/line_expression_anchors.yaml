@@ -257,6 +257,16 @@ lines:
     source_ids: []
     notes: "Donor EBV-LCL from Chong 2018 (PMID 29242379). Resolves via tier-3 GM12878 (#56)."
 
+  - name: "GR"
+    aliases: ["gr ebv-lcl", "gr (ebv-lcl)", "gr b-lcl", "gr-lcl", "gr [human lcl]", "gr"]
+    parent_line: null
+    line_family: ebv_lcl
+    lineage_tissue: "blood, b lymphocyte"
+    cancer_type: null
+    expression_backend: none
+    source_ids: []
+    notes: "Donor EBV-LCL GR (CVCL_C5VZ; Mommen 2014 PMID 24616531, Excedion 2025 PMID 40812732). Resolves via tier-3 GM12878 (#1859)."
+
   - name: "GM12878"
     aliases: ["gm12878", "gm-12878"]
     parent_line: null

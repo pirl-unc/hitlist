@@ -933,6 +933,21 @@ cell_lines:
     is_cancer: true
     is_ebv_lcl: false
     notes: C57BL/6 (H2-b) murine glioma line.
+  GR:
+    synonyms:
+    - GR
+    - GR-LCL
+    - GR [Human LCL]
+    cell_type: B-cell
+    tissue: Peripheral blood
+    species: Homo sapiens
+    sex: Sex unspecified
+    cvcl: CVCL_C5VZ
+    category: Transformed cell line
+    is_cancer: false
+    is_ebv_lcl: true
+    notes: EBV-transformed B-lymphoblastoid cell line (Cellosaurus CVCL_C5VZ; Mommen 2014 PMID 24616531,
+      Mukherjee 2021 PMID 34925382, Excedion 2025 PMID 40812732). Not cancer; is_ebv_lcl true.
   HAP1:
     synonyms:
     - HAP-1

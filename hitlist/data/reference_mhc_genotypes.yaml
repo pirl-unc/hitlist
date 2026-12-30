@@ -83,8 +83,27 @@ cell_lines:
     - HLA-DQA1*05:01/DQB1*02:01
     - HLA-DPA1*02:02/DPB1*01:01
     mhc_null_class_i: false
+    monoallelic_host_classes:
+    - II
+    monoallelic_panel_alleles:
+    - HLA-DRB1*01:01
+    - HLA-DRB1*03:01
+    - HLA-DRB1*04:01
+    - HLA-DRB1*04:04
+    - HLA-DRB1*04:05
+    - HLA-DRB1*07:01
+    - HLA-DRB1*08:01
+    - HLA-DRB1*08:03
+    - HLA-DRB1*09:01
+    - HLA-DRB1*11:01
+    - HLA-DRB1*12:01
+    - HLA-DRB1*13:01
+    - HLA-DRB1*13:02
+    - HLA-DRB1*15:01
+    - HLA-DRB1*15:02
     evidence_reference: Burkitt lymphoma B-cell line Raji (CVCL_0511); HLA-I verified in PMID 38480730,
-      HLA-DR/DQ/DP verified in PMID 23328677, IPD-IMGT/HLA 11295, CLS 300359, and DSMZCellDive ACC-319.
+      HLA-DR/DQ/DP verified in PMID 23328677, IPD-IMGT/HLA 11295, CLS 300359, and DSMZCellDive ACC-319;
+      15-allele monoallelic HLA-DRB1 transfectant panel from Lannan et al. 2025 (PMID 40830406).
     cvcl: CVCL_0511
     typing_method: gold_reference_panel
     typing_confidence: high
@@ -128,7 +147,6 @@ cell_lines:
     - HEK293
     - HEK-293
     - '293'
-    - Expi293F
     class_i_alleles:
     - HLA-A*03:01
     - HLA-B*07:02
@@ -139,9 +157,73 @@ cell_lines:
     - HLA-DPB1*04:01
     mhc_null_class_i: false
     evidence_reference: HEK293/293T (CVCL_0063/CVCL_0045) homozygous HLA-I (A*03:01, B*07:02, C*07:02)
-      and HLA-II (DRB1*15:01, DQA1*01:02/DQB1*06:02, DPB1*04:01) verified in Cellosaurus CVCL_0045 (CLS
-      300192, PubMed 25960936) and PMID 34171305.
+      and HLA-II (DRB1*15:01, DQA1*01:02/DQB1*06:02, DPB1*04:01; DPA1 untyped in CLS 300192) verified
+      in Cellosaurus CVCL_0045 (CLS 300192, PubMed 25960936) and PMID 34171305.
     cvcl: CVCL_0063
+    typing_method: molecular_sbt
+    typing_confidence: high
+  Expi293F:
+    species: Homo sapiens
+    synonyms:
+    - Expi293F
+    - Expi293
+    class_i_alleles:
+    - HLA-A*03:01
+    - HLA-B*07:02
+    - HLA-C*07:02
+    class_ii_alleles: []
+    mhc_null_class_i: false
+    mhc_null_class_ii: true
+    monoallelic_host_classes:
+    - II
+    monoallelic_panel_alleles:
+    - HLA-DPA1*02:01/DPB1*01:01
+    - HLA-DPA1*02:01/DPB1*05:01
+    - HLA-DPA1*02:01/DPB1*09:01
+    - HLA-DPA1*02:01/DPB1*10:01
+    - HLA-DPA1*02:01/DPB1*11:01
+    - HLA-DPA1*02:01/DPB1*13:01
+    - HLA-DPA1*02:01/DPB1*14:01
+    - HLA-DPA1*02:01/DPB1*17:01
+    - HLA-DPA1*02:02/DPB1*02:01
+    - HLA-DPA1*02:02/DPB1*02:02
+    - HLA-DPA1*02:02/DPB1*03:01
+    - HLA-DPA1*02:02/DPB1*05:01
+    - HLA-DPA1*02:02/DPB1*14:01
+    - HLA-DQA1*01:01/DQB1*05:01
+    - HLA-DQA1*01:01/DQB1*05:02
+    - HLA-DQA1*01:02/DQB1*03:02
+    - HLA-DQA1*01:02/DQB1*05:02
+    - HLA-DQA1*01:02/DQB1*06:01
+    - HLA-DQA1*01:03/DQB1*06:01
+    - HLA-DQA1*01:03/DQB1*06:03
+    - HLA-DQA1*01:04/DQB1*05:03
+    - HLA-DQA1*02:01/DQB1*02:01
+    - HLA-DQA1*02:01/DQB1*02:02
+    - HLA-DQA1*02:01/DQB1*03:03
+    - HLA-DQA1*03:01/DQB1*03:02
+    - HLA-DQA1*03:01/DQB1*03:03
+    - HLA-DQA1*03:01/DQB1*04:01
+    - HLA-DQA1*03:03/DQB1*03:01
+    - HLA-DQA1*04:01/DQB1*04:02
+    - HLA-DQA1*05:01/DQB1*02:01
+    - HLA-DQA1*05:01/DQB1*03:01
+    - HLA-DQA1*05:05/DQB1*03:01
+    - HLA-DQA1*06:01/DQB1*03:01
+    - HLA-DRB1*04:06
+    - HLA-DRB1*04:11
+    - HLA-DRB1*11:01
+    - HLA-DRB1*13:04
+    - HLA-DRB1*14:02
+    - HLA-DRB1*14:04
+    - HLA-DRB1*14:05
+    - HLA-DRB1*14:06
+    - HLA-DRB1*16:02
+    evidence_reference: Suspension-adapted HEK293 derivative Expi293F (Cellosaurus CVCL_D615); shares
+      HEK293 endogenous HLA-I (A*03:01, B*07:02, C*07:02) and is CIITA-negative / endogenous HLA-II
+      expression-null, used as a 42-heterodimer monoallelic Class II host in Strazar et al. 2023 (PMID
+      37301199, MSV000089225).
+    cvcl: CVCL_D615
     typing_method: molecular_sbt
     typing_confidence: high
   MCF-7:
@@ -177,8 +259,35 @@ cell_lines:
     class_i_alleles: []
     class_ii_alleles: []
     mhc_null_class_i: true
+    mhc_null_class_ii: true
+    monoallelic_host_classes:
+    - I
+    - II
+    monoallelic_panel_alleles:
+    - HLA-A*02:01
+    - HLA-A*03:01
+    - HLA-A*11:01
+    - HLA-A*24:02
+    - HLA-B*07:02
+    - HLA-B*15:01
+    - HLA-B*35:01
+    - HLA-DPA1*01:03/DPB1*02:01
+    - HLA-DPA1*01:03/DPB1*03:01
+    - HLA-DPA1*01:03/DPB1*04:01
+    - HLA-DPA1*01:03/DPB1*04:02
+    - HLA-DPA1*01:03/DPB1*06:01
+    - HLA-DPA1*02:01/DPB1*01:01
+    - HLA-DPA1*02:01/DPB1*09:01
+    - HLA-DPA1*02:01/DPB1*10:01
+    - HLA-DPA1*02:01/DPB1*11:01
+    - HLA-DPA1*02:01/DPB1*13:01
+    - HLA-DPA1*02:01/DPB1*14:01
+    - HLA-DPA1*02:01/DPB1*17:01
+    - HLA-DPA1*02:02/DPB1*05:01
+    - HLA-DPA1*02:02/DPB1*19:01
     evidence_reference: HLA class I/II negative erythroleukemia host line K562 (CVCL_0004). Never impute
-      endogenous HLA alleles onto K562; requires explicit transduced allele annotation.
+      endogenous HLA alleles onto K562; requires explicit transduced allele annotation. Published monoallelic
+      panel includes Meurer et al. 2021 (PMID 34391888) 14-allele HLA-DP panel and classic Class I transfectants.
     cvcl: CVCL_0004
     typing_method: gold_reference_panel
     typing_confidence: high
@@ -197,8 +306,107 @@ cell_lines:
     - HLA-DPA1*01:03/DPB1*04:01
     - HLA-DPA1*02:01/DPB1*10:01
     mhc_null_class_i: true
+    monoallelic_host_classes:
+    - I
+    monoallelic_panel_alleles:
+    - HLA-A*01:01
+    - HLA-A*02:01
+    - HLA-A*02:02
+    - HLA-A*02:03
+    - HLA-A*02:04
+    - HLA-A*02:05
+    - HLA-A*02:06
+    - HLA-A*02:07
+    - HLA-A*02:11
+    - HLA-A*03:01
+    - HLA-A*11:01
+    - HLA-A*11:02
+    - HLA-A*23:01
+    - HLA-A*24:02
+    - HLA-A*24:07
+    - HLA-A*25:01
+    - HLA-A*26:01
+    - HLA-A*29:02
+    - HLA-A*30:01
+    - HLA-A*30:02
+    - HLA-A*31:01
+    - HLA-A*32:01
+    - HLA-A*33:01
+    - HLA-A*33:03
+    - HLA-A*34:01
+    - HLA-A*34:02
+    - HLA-A*36:01
+    - HLA-A*66:01
+    - HLA-A*68:01
+    - HLA-A*68:02
+    - HLA-A*74:01
+    - HLA-B*07:02
+    - HLA-B*07:04
+    - HLA-B*08:01
+    - HLA-B*13:01
+    - HLA-B*13:02
+    - HLA-B*14:02
+    - HLA-B*15:01
+    - HLA-B*15:02
+    - HLA-B*15:03
+    - HLA-B*15:10
+    - HLA-B*15:17
+    - HLA-B*18:01
+    - HLA-B*27:05
+    - HLA-B*35:01
+    - HLA-B*35:03
+    - HLA-B*35:07
+    - HLA-B*37:01
+    - HLA-B*38:01
+    - HLA-B*38:02
+    - HLA-B*40:01
+    - HLA-B*40:02
+    - HLA-B*40:06
+    - HLA-B*42:01
+    - HLA-B*44:02
+    - HLA-B*44:03
+    - HLA-B*45:01
+    - HLA-B*46:01
+    - HLA-B*49:01
+    - HLA-B*50:01
+    - HLA-B*51:01
+    - HLA-B*52:01
+    - HLA-B*53:01
+    - HLA-B*54:01
+    - HLA-B*55:01
+    - HLA-B*55:02
+    - HLA-B*56:01
+    - HLA-B*57:01
+    - HLA-B*57:03
+    - HLA-B*58:01
+    - HLA-B*58:02
+    - HLA-C*01:02
+    - HLA-C*02:02
+    - HLA-C*03:02
+    - HLA-C*03:03
+    - HLA-C*03:04
+    - HLA-C*04:01
+    - HLA-C*04:03
+    - HLA-C*05:01
+    - HLA-C*06:02
+    - HLA-C*07:01
+    - HLA-C*07:02
+    - HLA-C*07:04
+    - HLA-C*08:01
+    - HLA-C*08:02
+    - HLA-C*12:02
+    - HLA-C*12:03
+    - HLA-C*14:02
+    - HLA-C*14:03
+    - HLA-C*15:02
+    - HLA-C*16:01
+    - HLA-C*17:01
+    - HLA-G*01:01
+    - HLA-G*01:03
+    - HLA-G*01:04
     evidence_reference: HLA-A/B/C-deleted EBV-LCL 721.221 (CVCL_6263); Class I null host used for mono-allelic
-      panels, retains endogenous Class II.
+      panels (Abelin et al. 2017 PMID 28228285 and Sarkizova et al. 2020 PMID 31844290 95-allele panel),
+      retains endogenous Class II.
     cvcl: CVCL_6263
     typing_method: gold_reference_panel
     typing_confidence: high
@@ -219,6 +427,63 @@ cell_lines:
     - HLA-DPA1*02:01/DPB1*04:02
     mhc_null_class_i: false
     low_endogenous_class_i: true
+    monoallelic_host_classes:
+    - I
+    monoallelic_panel_alleles:
+    - HLA-A*01:01
+    - HLA-A*02:01
+    - HLA-A*02:03
+    - HLA-A*02:04
+    - HLA-A*02:07
+    - HLA-A*03:01
+    - HLA-A*11:01
+    - HLA-A*24:02
+    - HLA-A*31:01
+    - HLA-A*66:01
+    - HLA-A*68:02
+    - HLA-B*07:02
+    - HLA-B*08:01
+    - HLA-B*14:02
+    - HLA-B*14:03
+    - HLA-B*15:02
+    - HLA-B*18:01
+    - HLA-B*27:02
+    - HLA-B*27:03
+    - HLA-B*27:04
+    - HLA-B*27:05
+    - HLA-B*27:06
+    - HLA-B*27:07
+    - HLA-B*27:08
+    - HLA-B*27:09
+    - HLA-B*35:01
+    - HLA-B*35:03
+    - HLA-B*39:01
+    - HLA-B*39:05
+    - HLA-B*39:06
+    - HLA-B*39:09
+    - HLA-B*39:10
+    - HLA-B*40:02
+    - HLA-B*44:02
+    - HLA-B*44:03
+    - HLA-B*51:01
+    - HLA-B*57:01
+    - HLA-B*57:03
+    - HLA-B*58:01
+    - HLA-C*01:02
+    - HLA-C*02:02
+    - HLA-C*03:03
+    - HLA-C*03:04
+    - HLA-C*04:01
+    - HLA-C*05:01
+    - HLA-C*06:02
+    - HLA-C*07:01
+    - HLA-C*07:02
+    - HLA-C*08:02
+    - HLA-C*12:03
+    - HLA-C*14:02
+    - HLA-C*15:02
+    - HLA-C*16:01
+    - HLA-C*17:01
     evidence_reference: HMy2.C1R (CVCL_3714, IPD-IMGT/HLA 10372 / IHW9208) lacks HLA-A and expresses trace
       endogenous HLA-B*35:03 and HLA-C*04:01 (Schittenhelm et al. PMID 24366607), while retaining robust
       endogenous HLA Class II (DRB1*12:01, DRB3*02:02, DQA1*05:05/DQB1*03:01, DPA1*02:01/DPB1*04:01, DPA1*02:01/DPB1*04:02;
@@ -227,6 +492,27 @@ cell_lines:
     cvcl: CVCL_3714
     typing_method: gold_reference_panel
     typing_confidence: high
+  GR:
+    species: Homo sapiens
+    cvcl: CVCL_C5VZ
+    synonyms:
+    - GR
+    - GR-LCL
+    - GR [Human LCL]
+    class_i_alleles:
+    - HLA-A*01:01
+    - HLA-A*03:01
+    - HLA-B*07:02
+    - HLA-B*27:05
+    - HLA-C*02:02
+    - HLA-C*07:02
+    class_ii_alleles: []
+    mhc_null_class_i: false
+    typing_method: literature_curated
+    typing_confidence: high
+    evidence_reference: Human EBV-transformed B-lymphoblastoid cell line GR (Cellosaurus CVCL_C5VZ, CC
+      BY 4.0); verified 4-digit HLA-I typing (Mommen et al. 2014 PMID 24616531, Marino et al. 2015 PMID
+      26280087, Mukherjee et al. 2021 PMID 34925382, Excedion 2025 PMID 40812732).
   T2:
     species: Homo sapiens
     synonyms:
@@ -2003,7 +2289,7 @@ cell_lines:
     class_ii_alleles:
     - HLA-DPB1*02:01
     - HLA-DPB1*17:01
-    - HLA-DQB1*02:02
+    - HLA-DQA1*02:01/DQB1*02:02
     - HLA-DQB1*03:01
     - HLA-DRB1*07:01
     - HLA-DRB1*13:05
@@ -2011,7 +2297,8 @@ cell_lines:
     typing_method: molecular_sbt
     typing_confidence: high
     evidence_reference: Human cell line MDA-MB-231 (Cellosaurus CVCL_0062, CC BY 4.0); verified HLA typing
-      (PubMed=15748285).
+      (PubMed=15748285; DQA1*02:01 cis partner of DRB1*07:01-DQB1*02:02 confirmed in PubMed=25960936;
+      DPA1 and second DQA1 untyped).
   MV4-11:
     species: Homo sapiens
     cvcl: CVCL_0064
@@ -4180,6 +4467,7 @@ cell_lines:
     class_ii_alleles:
     - HLA-DPB1*03:01
     - HLA-DPB1*16:01
+    - HLA-DQA1*01:03/DQB1*06:03
     - HLA-DQA1*03:02/DQB1*03:02
     - HLA-DQA1*03:02/DQB1*06:03
     - HLA-DRB1*04:01
@@ -4188,7 +4476,8 @@ cell_lines:
     typing_method: molecular_sbt
     typing_confidence: high
     evidence_reference: Human cell line SK-MEL-5 (Cellosaurus CVCL_0527, CC BY 4.0); verified HLA typing
-      (PubMed=15748285; PubMed=26589293; PubMed=25960936).
+      (PubMed=15748285; PubMed=26589293; PubMed=25960936 including DQA1*01:03 cis partner of DRB1*13:01-DQB1*06:03;
+      DPA1 untyped).
   SK-N-MC:
     species: Homo sapiens
     cvcl: CVCL_0530
@@ -21639,12 +21928,17 @@ cell_lines:
     - HLA-B*50:01
     - HLA-C*03:03
     - HLA-C*06:02
-    class_ii_alleles: []
+    class_ii_alleles:
+    - HLA-DPA1*01:03/DPB1*04:01
+    - HLA-DPA1*01:03/DPB1*04:02
+    - HLA-DQA1*05:05/DQB1*03:01
+    - HLA-DRB1*11:01
+    - HLA-DRB3*02:02
     mhc_null_class_i: false
     typing_method: literature_curated
-    typing_confidence: medium
-    evidence_reference: Human cell line CD165 (Cellosaurus CVCL_B4UF, CC BY 4.0); verified HLA typing
-      (PubMed=28832583).
+    typing_confidence: high
+    evidence_reference: Human EBV-LCL CD165 (Cellosaurus CVCL_B4UF, CC BY 4.0); verified HLA-I typing
+      (PubMed=28832583) and complete paired HLA-II typing (Racle et al. 2019 PubMed=31611696).
   CM467:
     species: Homo sapiens
     cvcl: CVCL_B4UG
@@ -21657,12 +21951,22 @@ cell_lines:
     - HLA-B*39:06
     - HLA-C*06:02
     - HLA-C*12:03
-    class_ii_alleles: []
+    class_ii_alleles:
+    - HLA-DPA1*01:03/DPB1*02:01
+    - HLA-DPA1*01:03/DPB1*23:01
+    - HLA-DQA1*01:02/DQB1*02:02
+    - HLA-DQA1*01:02/DQB1*05:02
+    - HLA-DQA1*02:01/DQB1*02:02
+    - HLA-DQA1*02:01/DQB1*05:02
+    - HLA-DRB1*07:01
+    - HLA-DRB1*16:01
+    - HLA-DRB4*01:03
+    - HLA-DRB5*02:02
     mhc_null_class_i: false
     typing_method: literature_curated
-    typing_confidence: medium
-    evidence_reference: Human cell line CM467 (Cellosaurus CVCL_B4UG, CC BY 4.0); verified HLA typing
-      (PubMed=28832583).
+    typing_confidence: high
+    evidence_reference: Human EBV-LCL CM467 (Cellosaurus CVCL_B4UG, CC BY 4.0); verified HLA-I typing
+      (PubMed=28832583) and complete paired HLA-II typing (Racle et al. 2019 PubMed=31611696).
   GD149:
     species: Homo sapiens
     cvcl: CVCL_B4UH
@@ -21675,12 +21979,24 @@ cell_lines:
     - HLA-B*44:03
     - HLA-C*06:02
     - HLA-C*12:03
-    class_ii_alleles: []
+    class_ii_alleles:
+    - HLA-DPA1*01:03/DPB1*03:01
+    - HLA-DPA1*01:03/DPB1*04:01
+    - HLA-DPA1*02:01/DPB1*03:01
+    - HLA-DPA1*02:01/DPB1*04:01
+    - HLA-DQA1*01:10/DQB1*02:02
+    - HLA-DQA1*01:10/DQB1*06:03
+    - HLA-DQA1*02:01/DQB1*02:02
+    - HLA-DQA1*02:01/DQB1*06:03
+    - HLA-DRB1*07:01
+    - HLA-DRB1*13:01
+    - HLA-DRB3*01:01
+    - HLA-DRB4*01:01
     mhc_null_class_i: false
     typing_method: literature_curated
-    typing_confidence: medium
-    evidence_reference: Human cell line GD149 (Cellosaurus CVCL_B4UH, CC BY 4.0); verified HLA typing
-      (PubMed=28832583).
+    typing_confidence: high
+    evidence_reference: Human EBV-LCL GD149 (Cellosaurus CVCL_B4UH, CC BY 4.0); verified HLA-I typing
+      (PubMed=28832583) and complete paired HLA-II typing (Racle et al. 2019 PubMed=31611696).
   PD42:
     species: Homo sapiens
     cvcl: CVCL_B4UI
@@ -21693,11 +22009,23 @@ cell_lines:
     - HLA-B*55:01
     - HLA-C*01:02
     - HLA-C*07:02
-    class_ii_alleles: []
+    class_ii_alleles:
+    - HLA-DPA1*01:03/DPB1*04:01
+    - HLA-DPA1*01:03/DPB1*05:01
+    - HLA-DPA1*02:02/DPB1*04:01
+    - HLA-DPA1*02:02/DPB1*05:01
+    - HLA-DQA1*01:01/DQB1*05:01
+    - HLA-DQA1*01:01/DQB1*06:02
+    - HLA-DQA1*01:02/DQB1*05:01
+    - HLA-DQA1*01:02/DQB1*06:02
+    - HLA-DRB1*01:02
+    - HLA-DRB1*15:01
+    - HLA-DRB5*01:01
     mhc_null_class_i: false
     typing_method: literature_curated
-    typing_confidence: medium
-    evidence_reference: Human cell line PD42 (Cellosaurus CVCL_B4UI, CC BY 4.0); verified HLA typing (PubMed=28832583).
+    typing_confidence: high
+    evidence_reference: Human EBV-LCL PD42 (Cellosaurus CVCL_B4UI, CC BY 4.0); verified HLA-I typing
+      (PubMed=28832583) and complete paired HLA-II typing (Racle et al. 2019 PubMed=31611696).
   RA957:
     species: Homo sapiens
     cvcl: CVCL_B4UJ
@@ -21710,12 +22038,21 @@ cell_lines:
     - HLA-B*39:01
     - HLA-C*04:01
     - HLA-C*07:02
-    class_ii_alleles: []
+    class_ii_alleles:
+    - HLA-DPA1*01:03/DPB1*04:01
+    - HLA-DPA1*01:03/DPB1*04:02
+    - HLA-DQA1*03:03/DQB1*03:01
+    - HLA-DQA1*03:03/DQB1*04:02
+    - HLA-DQA1*04:01/DQB1*03:01
+    - HLA-DQA1*04:01/DQB1*04:02
+    - HLA-DRB1*04:01
+    - HLA-DRB1*08:01
+    - HLA-DRB4*01:03
     mhc_null_class_i: false
     typing_method: literature_curated
-    typing_confidence: medium
-    evidence_reference: Human cell line RA957 (Cellosaurus CVCL_B4UJ, CC BY 4.0); verified HLA typing
-      (PubMed=28832583).
+    typing_confidence: high
+    evidence_reference: Human EBV-LCL RA957 (Cellosaurus CVCL_B4UJ, CC BY 4.0); verified HLA-I typing
+      (PubMed=28832583) and complete paired HLA-II typing (Racle et al. 2019 PubMed=31611696).
   Mel 928:
     species: Homo sapiens
     cvcl: CVCL_C694

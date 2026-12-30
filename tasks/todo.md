@@ -1,5 +1,13 @@
 # Active Hitlist Tasks
 
+## #1859: Genotype Catalog Gaps, Class II Pairing Flags & Engineered Host Lookup (2.245.0)
+
+- **Goal**: Close all three benchmark genotype-catalog gaps for top v18/v19 lines (`GR`, Class II pairing & EBV-LCL backfill, and engineered/monoallelic host lookup for `topiary predict-proteome`).
+- **Completed**:
+  - [x] `hitlist/data/reference_mhc_genotypes.yaml` + `hitlist/data/cell_lines.yaml`: Added `GR` (`CVCL_C5VZ`, `HLA-A*01:01;A*03:01;B*07:02;B*27:05;C*02:02;C*07:02`, `is_ebv_lcl: true` for Tier-3 GM12878 expression), backfilled complete paired Class II genotypes (`PubMed=31611696`) on `CD165`, `RA957`, `CM467`, `PD42`, and `GD149`, paired primary-source-verified `DQA1` cis heterodimers on `MDA-MB-231` and `SK-MEL-5`, promoted `Expi293F` (`CVCL_D615`, `mhc_null_class_ii: true`) as its own host entry, and added curated published `monoallelic_panel_alleles` on `C1R`, `721.221`, `K562`, `Expi293F`, and `Raji`.
+  - [x] `hitlist/mhc_genotypes.py`: Added `is_unpaired_class_ii_beta()`, `split_paired_and_unpaired_alleles()`, `GenotypeMatch.unpaired_class_ii_alleles` / `mhc_null_class_ii` / `monoallelic_host_classes` / `monoallelic_panel_alleles`, opt-in `include_null_hosts=True` and `require_paired_class_ii=True` on `lookup_cell_line_genotype()`, `list_host_monoallelic_panel()`, and `parse_engineered_cell_line()`.
+  - [x] Regression tests in `tests/test_genotype_catalog_and_host_lookup_1859.py`.
+
 ## #1853, #1854, #1855, #1856, #1857, #1858, #1196 & #1228: MS Integrity, Schema v12 Eligibility/Protein-Group Provenance & Primary-Source Protocol Fixes (2.244.0)
 
 - **Goal**: Resolve every P0/P1 MS integrity defect found in the full-table v18 audit before building v19 (`SCHEMA_VERSION = 12`): eliminate cross-protein pairing in `paired_comparisons` (`#1853`), preserve decoy/excluded/technical-standard/differential-summary eligibility metadata through export (`#1854`), enforce deterministic global `is_primary_precursor` & truthful sample-level `ms_id_evidence` (`#1855`), recover A-375 `mmc2.xlsx` q-value/RT/iRT and biological vs technical replicate structure (`#1856`, `#1228`), separate MaxQuant PEP & fixed cutoffs from `identification_qvalue` (`#1196`), reconcile primary-source DIA/DDA/721.221 annotations (`#1857`), and separate `flow_cytometry` & `maldi_ms` detectors from `lc_ms_ms` (`#1858`).
