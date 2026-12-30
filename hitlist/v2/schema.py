@@ -1465,14 +1465,27 @@ def _check_expression_profiles(
                             raise ValueError(f"expression.parquet: duplicate key detected {tup!r}")
                         seen_exact.add(tup)
 
+    raw_expr_sources = manifest.get("expression_sources") if isinstance(manifest, dict) else None
+    declared_expr_sources: dict[str, Any] = (
+        raw_expr_sources if isinstance(raw_expr_sources, dict) else {}
+    )
     # Full-transcriptome RNA profiles (>= 5,000 rows) must live on a genuine 1M-scale TPM simplex
     # (catches mislabeled CAGE / raw-count / unnormalized matrices like FANTOM5 E-MTAB-3579).
+    # Sources declaring ``denominator_scope="protein_coding_subset_of_full_tpm"`` (e.g. HPA v24
+    # 20,162-gene exports where full-transcriptome TPM includes non-coding/mitochondrial RNA)
+    # legitimately sum below 500k in high-ncRNA/mitochondrial lines (e.g. SK-LU-1 at 323k TPM
+    # with pTPM=999k) while remaining bounded in [200,000, 1,150,000] (#1834).
     for (src, mod, prof), (n_rows, sum_tpm) in profile_stats.items():
-        if n_rows >= 5_000 and not (500_000.0 <= sum_tpm <= 1_150_000.0):
+        if n_rows < 5_000:
+            continue
+        src_meta = declared_expr_sources.get(src)
+        scope = src_meta.get("denominator_scope") if isinstance(src_meta, dict) else None
+        min_sum = 200_000.0 if scope == "protein_coding_subset_of_full_tpm" else 500_000.0
+        if not (min_sum <= sum_tpm <= 1_150_000.0):
             raise ValueError(
                 f"expression.parquet: full-scale RNA profile ({src}, {mod}, {prof}) has "
                 f"out-of-range sum(tpm)={sum_tpm:,.1f} across {int(n_rows):,} rows "
-                "(expected 500,000..1,150,000 for valid TPM)"
+                f"(expected {min_sum:,.0f}..1,150,000 for valid TPM)"
             )
 
 

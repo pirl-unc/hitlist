@@ -1,5 +1,10 @@
 # Active Hitlist Tasks
 
+## #1834: Scope-Aware TPM Simplex Floor in `verify_release_dir()` (2.236.0)
+
+- [x] **#1834 (`hitlist/v2/schema.py`, `tests/test_v2_phase2.py`)**: Honor `manifest["expression_sources"][source_id]["denominator_scope"] == "protein_coding_subset_of_full_tpm"` (`200,000..1,150,000` floor) in `_check_expression_profiles()` so HPA v24 `SK-LU-1` (`sum(tpm) = 323,069` across `20,162` protein-coding genes, `pTPM = 999,141`) passes while `full_transcriptome` keeps the strict `500,000..1,150,000` floor and low/inflated matrices still fail.
+- [x] Pass `./develop.sh`, `./format.sh`, `./lint.sh`, full `./test.sh` (`5,791 passed, 0 failed`), open & merge PR (`2.236.0`), and build + verify `~/.hitlist/releases/v17` (`SCHEMA_VERSION = 10`, `527.4s`, all live checks green).
+
 ## #1830, #1826 & #1831: Fail-Closed Overlap Filtering, Packaged Binding Row IDs & T-Cell Predictor Overlaps (2.235.0)
 
 - [x] **#1830 (`hitlist/v2/release.py`)**: Enforce fail-closed `_loaded_overlap_sources()` checking positive allowlist `status in {"loaded", "bundle_fallback"}` AND `n_unique_peptides > 0` across both `read_table(..., exclude_training_set_overlap=...)` and `audit_internal_affinity_overlap()`.
