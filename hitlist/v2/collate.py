@@ -1003,10 +1003,10 @@ _TRAINING_SET_OVERLAPS_YAML_PATH = (
     Path(__file__).resolve().parent.parent / "data" / "training_set_overlaps.yaml"
 )
 _EXTERNAL_BENCHMARK_PEP_COLS: frozenset[str] = frozenset(
-    {"peptide", "peptides", "sequence", "seq", "epitope", "ligand", "pep"}
+    {"peptide", "peptides", "peptide_sequence", "sequence", "seq", "epitope", "ligand", "pep"}
 )
 _POSITIVE_LABEL_COLS: frozenset[str] = frozenset(
-    {"label", "hit", "is_hit", "target", "y", "bind", "positive"}
+    {"label", "hit", "is_hit", "target", "tgt", "y", "bind", "positive"}
 )
 _PEP_AA_RE = re.compile(r"^[ACDEFGHIKLMNPQRSTVWY]{5,50}$")
 _CLASS2_ALLELE_RE = re.compile(
@@ -1055,6 +1055,7 @@ def _extract_peptides_from_csv_stream(
     required_mhc_class: str | None = None,
     min_len: int | None = None,
     max_len: int | None = None,
+    peptide_columns: Collection[str] | None = None,
 ) -> set[str]:
     """Stream unique canonical AA peptides from a CSV/TSV text iterator with bounded RAM."""
     out: set[str] = set()
@@ -1063,7 +1064,12 @@ def _extract_peptides_from_csv_stream(
     if not header:
         return out
     low_cols = [c.lstrip("\ufeff").strip().lower() for c in header]
-    pep_idxs = [i for i, c in enumerate(low_cols) if c in _EXTERNAL_BENCHMARK_PEP_COLS]
+    allowed_pep_cols = (
+        frozenset(str(c).strip().lower() for c in peptide_columns)
+        if peptide_columns
+        else _EXTERNAL_BENCHMARK_PEP_COLS
+    )
+    pep_idxs = [i for i, c in enumerate(low_cols) if c in allowed_pep_cols]
     label_idx: int | None = None
     if positive_only_if_labeled:
         for i, c in enumerate(low_cols):
@@ -1128,10 +1134,18 @@ def _extract_peptides_from_csv_stream(
 
 
 def _extract_peptides_from_dataframe(
-    df: pd.DataFrame, *, positive_only_if_labeled: bool = False
+    df: pd.DataFrame,
+    *,
+    positive_only_if_labeled: bool = False,
+    peptide_columns: Collection[str] | None = None,
 ) -> set[str]:
     out: set[str] = set()
-    pep_cols = [c for c in df.columns if str(c).strip().lower() in _EXTERNAL_BENCHMARK_PEP_COLS]
+    allowed_pep_cols = (
+        frozenset(str(c).strip().lower() for c in peptide_columns)
+        if peptide_columns
+        else _EXTERNAL_BENCHMARK_PEP_COLS
+    )
+    pep_cols = [c for c in df.columns if str(c).strip().lower() in allowed_pep_cols]
     if not pep_cols:
         return out
     sub = df
@@ -1281,14 +1295,42 @@ def _extract_peptides_netmhcstabpan_txt(path: Path) -> set[str]:
     return out
 
 
+def _extract_peptides_from_excel(
+    source: Path | io.BytesIO | Any,
+    *,
+    positive_only_if_labeled: bool = False,
+    peptide_columns: Collection[str] | None = None,
+) -> set[str]:
+    """Extract canonical peptides across sheets of an Excel workbook (#1831)."""
+    out: set[str] = set()
+    sheets = pd.read_excel(source, sheet_name=None, dtype=str)
+    for sheet_df in sheets.values():
+        if isinstance(sheet_df, pd.DataFrame) and not sheet_df.empty:
+            out |= _extract_peptides_from_dataframe(
+                sheet_df,
+                positive_only_if_labeled=positive_only_if_labeled,
+                peptide_columns=peptide_columns,
+            )
+    return out
+
+
+def _member_matches(member_name: str, wanted: Collection[str] | None) -> bool:
+    if not wanted:
+        return True
+    norm = member_name.strip().lstrip("./").lower()
+    base = Path(norm).name
+    return any(w in (norm, base) for w in wanted)
+
+
 def _load_training_set_peptides(
     path: Path | None,
     *,
     parser: str = "tabular_positive_if_labeled",
     members: Sequence[str] | None = None,
     required_mhc_class: str | None = None,
+    peptide_columns: Collection[str] | None = None,
 ) -> set[str]:
-    """Load unique experimental training peptides from a predictor archive/table (#1716)."""
+    """Load unique experimental training peptides from a predictor archive/table (#1716, #1831)."""
     if path is None or not path.is_file():
         return set()
     try:
@@ -1301,6 +1343,14 @@ def _load_training_set_peptides(
         if parser == "netmhcstabpan_txt":
             return _extract_peptides_netmhcstabpan_txt(path)
         pos_only = parser == "tabular_positive_if_labeled"
+        wanted_members = (
+            frozenset(str(m).strip().lstrip("./").lower() for m in members) if members else None
+        )
+        allowed_pep_cols = (
+            frozenset(str(c).strip().lower() for c in peptide_columns)
+            if peptide_columns
+            else _EXTERNAL_BENCHMARK_PEP_COLS
+        )
         suffixes = [s.lower() for s in path.suffixes]
         out: set[str] = set()
         if ".parquet" in suffixes:
@@ -1308,14 +1358,21 @@ def _load_training_set_peptides(
             want = [
                 c
                 for c in avail
-                if c.strip().lower() in _EXTERNAL_BENCHMARK_PEP_COLS
+                if c.strip().lower() in allowed_pep_cols
                 or (pos_only and c.strip().lower() in _POSITIVE_LABEL_COLS)
             ]
             if want:
                 out |= _extract_peptides_from_dataframe(
                     pq.read_table(path, columns=want).to_pandas(),
                     positive_only_if_labeled=pos_only,
+                    peptide_columns=peptide_columns,
                 )
+        elif ".xlsx" in suffixes or ".xls" in suffixes:
+            out |= _extract_peptides_from_excel(
+                path,
+                positive_only_if_labeled=pos_only,
+                peptide_columns=peptide_columns,
+            )
         elif ".tar" in suffixes or any(s in {".tgz", ".txz"} for s in suffixes):
             with tarfile.open(path, "r:*") as tf:
                 for member in tf.getmembers():
@@ -1324,13 +1381,23 @@ def _load_training_set_peptides(
                     low = member.name.lower()
                     if "__macosx" in low or Path(low).name.startswith("._"):
                         continue
+                    if not _member_matches(member.name, wanted_members):
+                        continue
                     fh = tf.extractfile(member)
                     if fh is None:
                         continue
                     with fh:
                         if low.endswith(".parquet"):
                             out |= _extract_peptides_from_dataframe(
-                                pd.read_parquet(fh), positive_only_if_labeled=pos_only
+                                pd.read_parquet(fh),
+                                positive_only_if_labeled=pos_only,
+                                peptide_columns=peptide_columns,
+                            )
+                        elif low.endswith((".xlsx", ".xls")):
+                            out |= _extract_peptides_from_excel(
+                                io.BytesIO(fh.read()),
+                                positive_only_if_labeled=pos_only,
+                                peptide_columns=peptide_columns,
                             )
                         elif low.endswith(
                             (".csv", ".tsv", ".txt", ".csv.gz", ".tsv.gz", ".csv.bz2", ".tsv.bz2")
@@ -1345,6 +1412,7 @@ def _load_training_set_peptides(
                                         delimiter=sep,
                                         positive_only_if_labeled=pos_only,
                                         required_mhc_class=required_mhc_class,
+                                        peptide_columns=peptide_columns,
                                     )
                             elif low.endswith(".bz2"):
                                 with bz2.open(
@@ -1355,6 +1423,7 @@ def _load_training_set_peptides(
                                         delimiter=sep,
                                         positive_only_if_labeled=pos_only,
                                         required_mhc_class=required_mhc_class,
+                                        peptide_columns=peptide_columns,
                                     )
                             else:
                                 txt = io.TextIOWrapper(fh, encoding="utf-8-sig", errors="replace")
@@ -1363,17 +1432,29 @@ def _load_training_set_peptides(
                                     delimiter=sep,
                                     positive_only_if_labeled=pos_only,
                                     required_mhc_class=required_mhc_class,
+                                    peptide_columns=peptide_columns,
                                 )
         elif ".zip" in suffixes:
             with zipfile.ZipFile(path) as zf:
                 for name in zf.namelist():
                     low = name.lower()
-                    if low.endswith("/") or "__macosx" in low:
+                    if low.endswith("/") or "__macosx" in low or Path(low).name.startswith("._"):
+                        continue
+                    if not _member_matches(name, wanted_members):
                         continue
                     if low.endswith(".parquet"):
                         with zf.open(name) as fh:
                             out |= _extract_peptides_from_dataframe(
-                                pd.read_parquet(fh), positive_only_if_labeled=pos_only
+                                pd.read_parquet(fh),
+                                positive_only_if_labeled=pos_only,
+                                peptide_columns=peptide_columns,
+                            )
+                    elif low.endswith((".xlsx", ".xls")):
+                        with zf.open(name) as fh:
+                            out |= _extract_peptides_from_excel(
+                                io.BytesIO(fh.read()),
+                                positive_only_if_labeled=pos_only,
+                                peptide_columns=peptide_columns,
                             )
                     elif low.endswith((".csv", ".tsv", ".txt")):
                         sep = "\t" if (".tsv" in low or low.endswith(".txt")) else ","
@@ -1384,6 +1465,7 @@ def _load_training_set_peptides(
                                 delimiter=sep,
                                 positive_only_if_labeled=pos_only,
                                 required_mhc_class=required_mhc_class,
+                                peptide_columns=peptide_columns,
                             )
         elif any(s in suffixes for s in (".csv", ".tsv", ".txt")):
             sep = "\t" if any(s in suffixes for s in (".tsv", ".txt")) else ","
@@ -1394,6 +1476,7 @@ def _load_training_set_peptides(
                         delimiter=sep,
                         positive_only_if_labeled=pos_only,
                         required_mhc_class=required_mhc_class,
+                        peptide_columns=peptide_columns,
                     )
             elif suffixes[-1] == ".bz2":
                 with bz2.open(path, "rt", encoding="utf-8-sig", errors="replace") as txt:
@@ -1402,6 +1485,7 @@ def _load_training_set_peptides(
                         delimiter=sep,
                         positive_only_if_labeled=pos_only,
                         required_mhc_class=required_mhc_class,
+                        peptide_columns=peptide_columns,
                     )
             else:
                 with path.open("rt", encoding="utf-8-sig", errors="replace") as txt:
@@ -1410,6 +1494,7 @@ def _load_training_set_peptides(
                         delimiter=sep,
                         positive_only_if_labeled=pos_only,
                         required_mhc_class=required_mhc_class,
+                        peptide_columns=peptide_columns,
                     )
         return out
     except Exception:
@@ -1453,6 +1538,12 @@ class _TrainingSetOverlapIndex:
             member_seq = (
                 tuple(str(m) for m in members) if isinstance(members, (list, tuple)) else None
             )
+            raw_pep_cols = spec.get("peptide_columns")
+            pep_col_seq = (
+                tuple(str(c) for c in raw_pep_cols)
+                if isinstance(raw_pep_cols, (list, tuple))
+                else None
+            )
             entry: dict[str, Any] = {
                 "predictor": str(spec.get("predictor") or flag_name),
                 "version": str(spec.get("version") or ""),
@@ -1469,6 +1560,7 @@ class _TrainingSetOverlapIndex:
                     parser=parser,
                     members=member_seq,
                     required_mhc_class=str(spec.get("mhc_class") or "") or None,
+                    peptide_columns=pep_col_seq,
                 )
                 if peps:
                     union_peps.update(peps)

@@ -1000,7 +1000,11 @@ def _build_binding_row(
         "reference_title": reference_title,
         "reference_journal": reference_journal,
         "reference_year": int(reference_year),
-        "assay_iri": "",
+        "assay_iri": (
+            f"{source_url}#{source_record_id}"
+            if (source_url and source_record_id)
+            else source_record_id
+        ),
         "source_url": source_url,
         "source_sha256": source_sha256,
         "pinned_source_verified": bool(pinned_verified),

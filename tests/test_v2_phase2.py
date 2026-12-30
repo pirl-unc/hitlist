@@ -6808,3 +6808,105 @@ def test_v2_el_reconciliation_multiallelic_and_split_protection_1815(tmp_path: P
     # Zero archive negatives ever entered the release
     rel = hitlist.open_release(rel_dir)
     assert "ARCHIVEZERONEGG" not in set(rel.mhc_ms_peptides().column("peptide").to_pylist())
+
+
+def test_tcell_immunogenicity_overlap_registry_parsers_1831(tmp_path: Path) -> None:
+    """#1831: BigMHC_IM, PRIME 2.0, DeepImmuno, SPEARMINT & TLimmuno2 overlap parsing."""
+    import zipfile
+
+    from hitlist.v2.collate import _TrainingSetOverlapIndex, load_training_set_overlap_registry
+
+    reg = load_training_set_overlap_registry()
+    for key in ("deepimmuno", "spearmint", "tlimmuno2", "bigmhc_im", "prime_2_0"):
+        assert key in reg
+
+    # 1. DeepImmuno UTF-8 BOM CSV
+    di_csv = tmp_path / "deepimmuno.csv"
+    di_csv.write_bytes(
+        "\ufeffpeptide,HLA,immunogenicity,test,respond,potential\n"
+        "AACIVGCENV,HLA-A*0201,Negative,6,0,0.26\n"
+        "GILGFVFTL,HLA-A*0201,Positive,10,9,0.90\n".encode("utf-8")
+    )
+
+    # 2. SPEARMINT peptide_sequence column (mhc_sequence must NEVER be extracted!)
+    sp_csv = tmp_path / "spearmint_train.csv"
+    sp_csv.write_text(
+        "peptide_sequence,mhc_sequence,label,allele\n"
+        "RMPEAAPPV,MAVMAPRTLVLLLSGALALTQTWAGSHSMRYFFS,6.0,HLA-A*02:01\n",
+        encoding="utf-8",
+    )
+
+    # 3. TLimmuno2 Description / peptide columns (34-mer MHC pseudosequence 'sequence' MUST be ignored!)
+    tl_im = tmp_path / "tlimmuno2_immuno.csv"
+    tl_im.write_text(
+        "Description,Allele Name,sequence\n"
+        "PKYVKQNTLKLAT,HLA-DRB1*01:01,QEFFIASGAAVDAIMESGFDYYSIDRLTYHVGFT\n",
+        encoding="utf-8",
+    )
+    tl_ba = tmp_path / "tlimmuno2_ba.csv"
+    tl_ba.write_text(
+        "peptide,IC50,MHC,sequence,label\n"
+        "APTGMFVAGAKYMVI,0.86,HLA-DPA10103-DPB10201,YAFFMFSGGAILNTLFGQFEYFDIEEVRMHLGMT,1\n",
+        encoding="utf-8",
+    )
+
+    # 4. BigMHC datasets.zip: members=['im_train.csv'] MUST exclude im_test.csv!
+    big_zip = tmp_path / "bigmhc-datasets.zip"
+    with zipfile.ZipFile(big_zip, "w") as zf:
+        zf.writestr("datasets/im_train.csv", "mhc,pep,tgt\nHLA-A*02:01,AIGMHCTRAINP,1\n")
+        zf.writestr("datasets/im_test.csv", "mhc,pep,tgt\nHLA-A*02:01,AIGMHCTESTPP,1\n")
+
+    # 5. PRIME 2.0 SuppTables.zip with XLSX sheet
+    prime_zip = tmp_path / "prime-2.0-SuppTables.zip"
+    xlsx_path = tmp_path / "DatasetS3.xlsx"
+    pd.DataFrame({"Peptide": ["PRIMETRAINPP"], "Allele": ["HLA-A*02:01"]}).to_excel(
+        xlsx_path, index=False
+    )
+    with zipfile.ZipFile(prime_zip, "w") as zf:
+        zf.write(xlsx_path, arcname="DatasetS3.xlsx")
+
+    idx = _TrainingSetOverlapIndex(
+        None,
+        source_paths={
+            "deepimmuno": di_csv,
+            "spearmint": sp_csv,
+            "tlimmuno2": (tl_im, tl_ba),
+            "bigmhc_im": big_zip,
+            "prime_2_0": prime_zip,
+        },
+        registry=reg,
+    )
+    assert idx.source_manifest["deepimmuno"]["status"] == "loaded"
+    assert idx.source_manifest["deepimmuno"]["n_unique_peptides"] == 2
+    assert idx.source_manifest["spearmint"]["n_unique_peptides"] == 1
+    assert idx.source_manifest["tlimmuno2"]["n_unique_peptides"] == 2
+    assert idx.source_manifest["bigmhc_im"]["n_unique_peptides"] == 1
+    assert idx.source_manifest["prime_2_0"]["n_unique_peptides"] == 1
+
+    # Verify exact flagging and zero leakage of MHC pseudosequences or im_test.csv
+    flags = idx.flags_for_list(
+        [
+            "GILGFVFTL",
+            "RMPEAAPPV",
+            "PKYVKQNTLKLAT",
+            "APTGMFVAGAKYMVI",
+            "AIGMHCTRAINP",
+            "AIGMHCTESTPP",
+            "PRIMETRAINPP",
+            "QEFFIASGAAVDAIMESGFDYYSIDRLTYHVGFT",
+            "YAFFMFSGGAILNTLFGQFEYFDIEEVRMHLGMT",
+            "MAVMAPRTLVLLLSGALALTQTWAGSHSMRYFFS",
+        ]
+    )
+    assert flags == [
+        ["deepimmuno"],
+        ["spearmint"],
+        ["tlimmuno2"],
+        ["tlimmuno2"],
+        ["bigmhc_im"],
+        [],
+        ["prime_2_0"],
+        [],
+        [],
+        [],
+    ]

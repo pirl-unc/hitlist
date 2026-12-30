@@ -1,5 +1,12 @@
 # Active Hitlist Tasks
 
+## #1830, #1826 & #1831: Fail-Closed Overlap Filtering, Packaged Binding Row IDs & T-Cell Predictor Overlaps (2.235.0)
+
+- [x] **#1830 (`hitlist/v2/release.py`)**: Enforce fail-closed `_loaded_overlap_sources()` checking positive allowlist `status in {"loaded", "bundle_fallback"}` AND `n_unique_peptides > 0` across both `read_table(..., exclude_training_set_overlap=...)` and `audit_internal_affinity_overlap()`.
+- [x] **#1826 (`hitlist/binding_sources.py`, `hitlist/export.py`)**: Stamp distinct row-level `assay_iri` (`f"{source_url}#{source_record_id}"`) in `_build_binding_row()` and fall back to `source_record_id` before paper-level `reference_iri` in `generate_training_table()` so multi-row packaged papers (`pmc_open_stability`, `jappe_2020_thermostability`) never collapse onto one identity key.
+- [x] **#1831 (`hitlist/data/training_set_overlaps.yaml`, `hitlist/downloads.py`, `hitlist/v2/collate.py`)**: Register T-cell immunogenicity & stability training archives (`deepimmuno`, `spearmint`, `tlimmuno2`, `bigmhc_im`, `prime_2_0`), add `peptide_columns` allowlist filtering (preventing MHC pseudosequence column leakage in TLimmuno2/SPEARMINT), `.zip`/`.tar` `members` filtering (`im_train.csv` vs `im_test.csv` for BigMHC_IM), and `.xlsx` extraction (PRIME 2.0).
+- [x] Run `./develop.sh`, `./format.sh`, `./lint.sh`, full `./test.sh` (`5,791 passed, 0 failed`), open & merge PR (`2.235.0`), and build + verify `~/.hitlist/releases/v17`.
+
 ## #1818 & #1821: Cell-Line HLA Genotypes, Broad Expression Catalog & Source Metadata Audit (2.233.0)
 
 - [x] **Verified cell-line HLA genotypes (`hitlist/data/reference_mhc_genotypes.yaml`, `hitlist/mhc_genotypes.py`, `hitlist/data/cell_lines.yaml`)**:

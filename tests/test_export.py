@@ -2292,6 +2292,44 @@ def test_evidence_row_id_positional_fallback_for_missing_both(tmp_path, monkeypa
     assert df["evidence_row_id"].iloc[0].startswith("ms:row:")
 
 
+def test_pmc_open_stability_rows_preserve_distinct_evidence_row_ids_1826(tmp_path, monkeypatch):
+    """#1826: distinct packaged PMC stability rows from one publication never collapse onto reference_iri."""
+    from hitlist.binding_sources import load_pmc_open_stability_tables
+    from hitlist.export import generate_training_table
+    from hitlist.training_bundle import _identity_table
+
+    pmc_df = load_pmc_open_stability_tables()
+    # Pick >= 2 records from the same publication (same reference_iri / pmid)
+    counts = pmc_df["pmid"].value_counts()
+    shared_pmid = int(counts[counts >= 2].index[0])
+    pair = pmc_df[pmc_df["pmid"] == shared_pmid].head(2).copy()
+    assert pair["reference_iri"].nunique() == 1
+    assert pair["assay_iri"].nunique() == 2
+    assert all(str(v).strip() != "" for v in pair["assay_iri"])
+
+    bind_path = tmp_path / "binding.parquet"
+    pair.to_parquet(bind_path, index=False)
+    monkeypatch.setattr("hitlist.observations.binding_path", lambda: bind_path)
+
+    exported = generate_training_table(include_evidence="binding")
+    assert len(exported) == 2
+    assert exported["evidence_source_id"].nunique() == 2
+    assert exported["evidence_row_id"].nunique() == 2
+    identities = _identity_table(exported)
+    assert len(identities) == 2
+
+    # Legacy pre-rebuild binding.parquet with blank assay_iri still stays distinct via source_record_id
+    legacy = pair.copy()
+    legacy["assay_iri"] = ""
+    legacy.to_parquet(bind_path, index=False)
+    exported_legacy = generate_training_table(include_evidence="binding")
+    assert len(exported_legacy) == 2
+    assert exported_legacy["evidence_source_id"].nunique() == 2
+    assert exported_legacy["evidence_row_id"].nunique() == 2
+    identities_legacy = _identity_table(exported_legacy)
+    assert len(identities_legacy) == 2
+
+
 def test_generate_training_table_explodes_mappings(tmp_path, monkeypatch):
     import pandas as pd
 
