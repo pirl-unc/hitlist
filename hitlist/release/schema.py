@@ -49,7 +49,7 @@ pc: Any = _pa_compute
 
 FORMAT_NAME: str = "hitlist-release-v2"
 ACCEPTED_FORMAT_NAMES: frozenset[str] = frozenset({FORMAT_NAME, "hitlist-release"})
-SCHEMA_VERSION: int = 11
+SCHEMA_VERSION: int = 12
 
 _BASE_DIMENSION_TABLES_V1_TO_V7: tuple[str, ...] = (
     "mhc.parquet",
@@ -496,6 +496,7 @@ ASSAY_MECHANISM_VALUES: frozenset[str] = frozenset(
 ASSAY_DETECTOR_VALUES: frozenset[str] = frozenset(
     {
         "lc_ms_ms",
+        "maldi_ms",
         "ifng_release",
         "il2_release",
         "tnf_release",
@@ -817,6 +818,25 @@ _COMMON_OBS_FIELDS: tuple[pa.Field, ...] = (
     pa.field("training_set_overlap", pa.list_(pa.string()), nullable=False),
 )
 
+#: MS observation eligibility statuses that represent rejected records, technical standards,
+#: controls, or pre-aggregated differential summaries rather than primary biological observations
+#: (#1854, pirl-unc/presto#299). Consumers training elution/processing models should exclude
+#: these roles unless specifically evaluating controls or summaries.
+NON_TRAINING_MS_ELIGIBILITY_STATUSES: frozenset[str] = frozenset(
+    {
+        "reverse_decoy_flagged",
+        "contaminant_flagged",
+        "excluded_batch_per_author_legend",
+        "exceeds_methods_pep_0_1",
+        "unresolved_header_alias",
+        "background_control",
+        "calibration_standard",
+        "technical_standard_irt",
+        "differential_summary",
+        "source_evidence_not_training_admitted",
+    }
+)
+
 #: Identical schema shared by ``mhc_ms_peptides.parquet`` and ``bulk_ms_peptides.parquet``.
 MS_PEPTIDES_SCHEMA: pa.Schema = pa.schema(
     [
@@ -840,8 +860,17 @@ MS_PEPTIDES_SCHEMA: pa.Schema = pa.schema(
         pa.field("precursor_charge", pa.int8(), nullable=True),
         pa.field("retention_time_min", pa.float32(), nullable=True),
         pa.field("irt", pa.float32(), nullable=True),
+        pa.field("irt_predicted", pa.float32(), nullable=True),
         pa.field("ion_mobility_inv_k0", pa.float32(), nullable=True),
         pa.field("ccs_a2", pa.float32(), nullable=True),
+        # Schema 12 (#1853, #1854, #1855): preserve per-record eligibility, upstream
+        # measurement identity, analytical pool, evidence provenance, and protein-group analyte key.
+        pa.field("source_measurement_id", pa.string(), nullable=False),
+        pa.field("measured_pool", pa.string(), nullable=False),
+        pa.field("eligibility_status", pa.string(), nullable=False),
+        pa.field("quant_evidence_type", pa.string(), nullable=False),
+        pa.field("quantity_kind", pa.string(), nullable=False),
+        pa.field("protein_group_id", pa.string(), nullable=False),
     ]
 )
 
@@ -985,6 +1014,8 @@ PAIRED_COMPARISONS_SCHEMA: pa.Schema = pa.schema(
         pa.field("obs_id_b", pa.int64(), nullable=True),
         pa.field("peptide", pa.string(), nullable=False),
         pa.field("peptide_proforma", pa.string(), nullable=False),
+        pa.field("protein_group_id", pa.string(), nullable=False),
+        pa.field("quantity_kind", pa.string(), nullable=False),
         pa.field("mhc_ids", pa.list_(pa.int32()), nullable=False),
         pa.field("perturbation_target", pa.string(), nullable=False),
         pa.field("condition_a", pa.string(), nullable=False),
@@ -2304,9 +2335,20 @@ def verify_release_dir(
                 "mhc_ids",
                 "obs_id_a",
                 "obs_id_b",
+                "peptide",
+                "protein_group_id",
             ],
         )
         _check_observation_links(root, paired_tbl, obs_id_chunks, owner_chunks)
+        if paired_tbl.num_rows > 0:
+            missing_analyte = pc.and_(
+                pc.equal(paired_tbl.column("peptide"), ""),
+                pc.equal(paired_tbl.column("protein_group_id"), ""),
+            )
+            if bool(pc.any(missing_analyte).as_py()):
+                raise ValueError(
+                    "paired_comparisons.parquet: blank-peptide comparison missing protein_group_id (#1853)"
+                )
         cids = np.sort(paired_tbl.column("comparison_id").to_numpy(zero_copy_only=False))
         if len(cids) > 1 and bool(np.any(cids[1:] == cids[:-1])):
             raise ValueError("paired_comparisons.parquet: duplicate comparison_id primary keys")

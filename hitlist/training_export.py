@@ -925,6 +925,7 @@ def normalize_ms_id_evidence(
         "msms_direct",
         "mbr_transfer",
         "dia_library_match",
+        "dia_direct_fragment",
         "targeted_transition",
         "imputed",
         "unobserved",
@@ -933,6 +934,8 @@ def normalize_ms_id_evidence(
     ev = _clean_str(raw_ev).lower()
     if ev == "match_between_runs":
         return "mbr_transfer"
+    if ev in {"dia_direct_fragment", "direct_dia", "directdia"}:
+        return "dia_direct_fragment"
     if ev in {"msms", "msms_direct", "msms_and_mbr"}:
         return "msms_direct"
     if ev in {"dia_library", "dia_library_match", "library"}:
@@ -2225,11 +2228,21 @@ def _controlled_contrasts(data: _ContrastColumns, *, processing: bool) -> Iterab
         arms, controls = data["condition_id"], data["control_condition_id"]
     if not any(controls):
         return
-    scopes = zip(*(data[k] for k in keys), strict=True)
-    pairs = control_pairs(
-        (scope, arms[i], controls[i], "" if processing else data["biological_replicate"][i])
-        for i, scope in enumerate(scopes)
+    peptides = data["peptide"]
+    valid_indices = [i for i in range(len(peptides)) if peptides[i]]
+    if not valid_indices:
+        return
+    scopes = [tuple(data[k][i] for k in keys) for i in valid_indices]
+    pairs_local = control_pairs(
+        (
+            scopes[pos],
+            arms[i],
+            controls[i],
+            "" if processing else data["biological_replicate"][i],
+        )
+        for pos, i in enumerate(valid_indices)
     )
+    pairs = [(valid_indices[a], valid_indices[b]) for a, b in pairs_local]
     lods = data.get("lod_value")
     statuses = data.get("value_status")
     for i, j in pairs:

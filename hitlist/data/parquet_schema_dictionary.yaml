@@ -1300,6 +1300,85 @@ fields:
       - protein_synthesis_rate
       - relative_protein_synthesis_rate
 
+  source_measurement_id:
+    arrow_type: string
+    nullable: false
+    missingness: "Exact upstream quantitative_ms measurement_id preserved on MS fact rows for deterministic tie-breaking and alignment; empty string on bundle MS rows (SCHEMA_VERSION = 12, #1854, #1855)."
+    key_scope: provenance
+    raw_views: [quantitative_ms.parquet]
+    exported_views: [mhc_ms_peptides.parquet, bulk_ms_peptides.parquet]
+    read_aliases: []
+    distinct_from:
+      - source_record_id
+      - obs_id
+
+  measured_pool:
+    arrow_type: string
+    nullable: false
+    missingness: "Analytical MS pool (e.g. hla_class_i_elution, hla_class_i_elution_differential_contrast, matched_bulk_proteomics, proteasome_associated_peptides, iso18_direct_spike_calibration); empty string when unspecified (SCHEMA_VERSION = 12, #1854)."
+    key_scope: fact_measurement
+    raw_views: [quantitative_ms.parquet]
+    exported_views: [mhc_ms_peptides.parquet, bulk_ms_peptides.parquet]
+    read_aliases: []
+    distinct_from:
+      - ms_scope
+
+  eligibility_status:
+    arrow_type: string
+    nullable: false
+    missingness: "Per-record biological admission and technical-control role (admitted, reverse_decoy_flagged, contaminant_flagged, technical_standard_irt, calibration_standard, background_control, excluded_batch_per_author_legend, differential_summary, etc.; SCHEMA_VERSION = 12, #1854)."
+    key_scope: provenance
+    raw_views: [quantitative_ms.parquet]
+    exported_views: [mhc_ms_peptides.parquet, bulk_ms_peptides.parquet]
+    read_aliases: []
+    distinct_from:
+      - detected
+
+  quant_evidence_type:
+    arrow_type: string
+    nullable: false
+    missingness: "Upstream quantitative evidence provenance preserved verbatim alongside normalized ms_id_evidence (empty string when absent; SCHEMA_VERSION = 12, #1854)."
+    key_scope: fact_measurement
+    raw_views: [quantitative_ms.parquet]
+    exported_views: [mhc_ms_peptides.parquet, bulk_ms_peptides.parquet]
+    read_aliases: []
+    distinct_from:
+      - ms_id_evidence
+
+  quantity_kind:
+    arrow_type: string
+    nullable: false
+    missingness: "Physical/analytical quantity kind (intensity, lfq_intensity, abundance, area, psm_count, log2_fold_change); empty string when unquantified (SCHEMA_VERSION = 12, #1853)."
+    key_scope: fact_measurement
+    raw_views: [quantitative_ms.parquet]
+    exported_views: [mhc_ms_peptides.parquet, bulk_ms_peptides.parquet, paired_comparisons.parquet]
+    read_aliases: []
+    distinct_from:
+      - intensity_unit
+
+  protein_group_id:
+    arrow_type: string
+    nullable: false
+    missingness: "Canonical source protein-group identifier on protein-level bulk MS rows and protein-level paired comparisons when peptide is blank; empty string on peptide-level rows (SCHEMA_VERSION = 12, #1853)."
+    key_scope: fact_measurement
+    raw_views: [quantitative_ms.parquet]
+    exported_views: [mhc_ms_peptides.parquet, bulk_ms_peptides.parquet, paired_comparisons.parquet]
+    read_aliases: []
+    distinct_from:
+      - peptide
+
+  irt_predicted:
+    arrow_type: float32
+    nullable: true
+    missingness: "Library/predictor indexed retention time (e.g. Spectronaut EG.iRTPredicted / DIA-NN Predicted.iRT), kept strictly separate from empirical irt (EG.iRTEmpirical; SCHEMA_VERSION = 12, #1856)."
+    key_scope: fact_measurement
+    raw_views: [quantitative_ms.parquet]
+    exported_views: [mhc_ms_peptides.parquet, bulk_ms_peptides.parquet]
+    read_aliases: []
+    distinct_from:
+      - irt
+      - retention_time_min
+
 distinct_role_rules:
   - rule_id: quantitative_ms_sample_id_vs_fk
     fields: [sample_id, ms_sample_id]
