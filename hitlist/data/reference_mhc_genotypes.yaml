@@ -1139,14 +1139,17 @@ cell_lines:
     - HLA-B*08:01
     - HLA-B*40:02
     - HLA-C*03:04
-    - HLA-C*07:06
+    - HLA-C*07:01
     class_ii_alleles: []
     mhc_null_class_i: false
-    typing_method: rnaseq_hla_typing
-    typing_confidence: medium
-    evidence_reference: SEQC2 cutaneous melanoma cell line COLO 829 (CVCL_1137, DepMap ACH-000644); 4-digit
-      HLA-I genotype verified in Cellosaurus CVCL_1137 (PubMed=26589293; C*07:06 shares identical alpha1+alpha2
-      groove with C*07:01) (#1818).
+    typing_method: molecular_sbt
+    typing_confidence: high
+    evidence_reference: SEQC2 cutaneous melanoma cell line COLO 829 (CVCL_1137, DepMap ACH-000644);
+      3-field genotype A*01:01:01 (hom), B*08:01:04, B*40:02:01, C*03:04:01, C*07:01:01 verified by
+      direct full-exon PacBio HiFi WGS (including 7 full-gene intron-spanning C*07:01:01 reads vs.
+      0 C*07:06:01) and Kinnex full-length RNA (594 tumor / 1,751 normal C*07:01:01 reads vs. 0
+      C*07:06:01), concordant with OptiType, T1K, and Bowen-James et al. 2025 Fig. 3 HLA-HD (supersedes
+      2015 TCLP seq2HLA exon 2-3 C*07:06 call in PubMed=26589293) (#1871).
   HCC1395:
     species: Homo sapiens
     cvcl: CVCL_1249
