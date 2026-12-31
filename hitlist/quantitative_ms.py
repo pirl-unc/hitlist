@@ -33,13 +33,17 @@ Key scientific invariants enforced on every row:
 
 from __future__ import annotations
 
+import gc
 import hashlib
 import json
 import math
+import os
 import re
 import sys
 import tempfile
 import urllib.request
+from collections import Counter
+from collections.abc import Iterable
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -3309,6 +3313,285 @@ def validate_quantitative_ms_sample_links(
     }
 
 
+def _sha256_file(path: Path) -> str:
+    """Compute SHA-256 hex digest using streaming I/O (avoids loading large Parquets into RAM)."""
+    with path.open("rb") as fh:
+        return hashlib.file_digest(fh, "sha256").hexdigest()
+
+
+def _quantitative_ms_arrow_schema():
+    """Return the fixed canonical PyArrow schema matching :data:`QUANTITATIVE_MS_COLUMNS`."""
+    import pyarrow as pa
+
+    # Derive from empty_quantitative_ms_frame() so exact pandas extension dtype metadata
+    # (Int64, boolean, string, float64) and large_string buffers match atomic_write_parquet().
+    return pa.Table.from_pandas(empty_quantitative_ms_frame(), preserve_index=False).schema
+
+
+class _QuantitativeMsSummaryAccumulator:
+    """Incremental exact summary accumulator matching :func:`summarize_quantitative_ms` (#1865)."""
+
+    def __init__(self) -> None:
+        self.n_rows = 0
+        self.datasets: set[str] = set()
+        self.peptides: set[str] = set()
+        self.samples: set[str] = set()
+        self.conditions: set[str] = set()
+        self.contrast_groups: set[str] = set()
+        self.linked_ms_samples: set[str] = set()
+        self.counts_by_value_status: Counter[str] = Counter()
+        self.counts_by_unit: Counter[str] = Counter()
+        self.counts_by_pool: Counter[str] = Counter()
+        self.counts_by_pathway: Counter[str] = Counter()
+        self.counts_by_lod_basis: Counter[str] = Counter()
+        self.counts_by_quantification_level: Counter[str] = Counter()
+        self.counts_by_quant_metric: Counter[str] = Counter()
+        self.counts_by_quant_evidence_type: Counter[str] = Counter()
+        self.counts_by_ion_mobility_mode: Counter[str] = Counter()
+        self.counts_by_ptm: Counter[str] = Counter()
+        self.n_rows_with_lod_value = 0
+        self.n_rows_with_lloq_value = 0
+        self.n_imputed_rows = 0
+        self.n_mbr_rows = 0
+        self.n_linkable_ms_rows = 0
+        self.n_linked_ms_sample_rows = 0
+        self.n_ion_mobility_rows = 0
+        self.n_ptm_rows = 0
+        self._by_dataset: dict[str, dict[str, Any]] = {}
+        self._ds_sets: dict[str, dict[str, set[str]]] = {}
+
+    def update(self, df: pd.DataFrame) -> None:
+        if df.empty:
+            return
+        part = summarize_quantitative_ms(df)
+        self.n_rows += int(part["n_rows"])
+        self.n_rows_with_lod_value += int(part["n_rows_with_lod_value"])
+        self.n_rows_with_lloq_value += int(part["n_rows_with_lloq_value"])
+        self.n_imputed_rows += int(part["n_imputed_rows"])
+        self.n_mbr_rows += int(part["n_mbr_rows"])
+        self.n_linkable_ms_rows += int(part["n_linkable_ms_rows"])
+        self.n_linked_ms_sample_rows += int(part["n_linked_ms_sample_rows"])
+        self.n_ion_mobility_rows += int(part["n_ion_mobility_rows"])
+        self.n_ptm_rows += int(part["n_ptm_rows"])
+
+        for attr in (
+            "counts_by_value_status",
+            "counts_by_unit",
+            "counts_by_pool",
+            "counts_by_pathway",
+            "counts_by_lod_basis",
+            "counts_by_quantification_level",
+            "counts_by_quant_metric",
+            "counts_by_quant_evidence_type",
+            "counts_by_ion_mobility_mode",
+            "counts_by_ptm",
+        ):
+            getattr(self, attr).update(part[attr])
+
+        self.datasets.update(str(v) for v in df["dataset_id"].dropna().unique())
+        self.peptides.update(str(v) for v in df["peptide"].dropna().unique())
+        self.samples.update(str(v) for v in df["sample_id"].dropna().unique())
+        self.conditions.update(
+            str(v) for v in df["condition_id"].replace("", pd.NA).dropna().unique()
+        )
+        if "contrast_group_id" in df.columns:
+            self.contrast_groups.update(
+                str(v) for v in df["contrast_group_id"].replace("", pd.NA).dropna().unique()
+            )
+        if "ms_sample_id" in df.columns:
+            ms_s = df["ms_sample_id"].astype("string").fillna("").str.strip()
+            self.linked_ms_samples.update(str(v) for v in ms_s[ms_s.ne("")].unique())
+
+        for ds_entry in part["by_dataset"]:
+            ds_id = str(ds_entry["dataset_id"])
+            if ds_id not in self._by_dataset:
+                self._by_dataset[ds_id] = dict(ds_entry)
+                if len(part["by_dataset"]) == 1:
+                    grp = df
+                else:
+                    grp = df.loc[df["dataset_id"].astype(str).eq(ds_id)]
+                ms_g = (
+                    grp["ms_sample_id"].astype("string").fillna("").str.strip()
+                    if "ms_sample_id" in grp.columns
+                    else pd.Series("", index=grp.index, dtype="string")
+                )
+                self._ds_sets[ds_id] = {
+                    "peptides": {str(v) for v in grp["peptide"].dropna().unique()},
+                    "samples": {str(v) for v in grp["sample_id"].dropna().unique()},
+                    "conditions": {
+                        str(v) for v in grp["condition_id"].replace("", pd.NA).dropna().unique()
+                    },
+                    "contrast_groups": {
+                        str(v)
+                        for v in grp["contrast_group_id"].replace("", pd.NA).dropna().unique()
+                    }
+                    if "contrast_group_id" in grp.columns
+                    else set(),
+                    "linked_ms_samples": {str(v) for v in ms_g[ms_g.ne("")].unique()},
+                }
+            else:
+                cur = self._by_dataset[ds_id]
+                grp = df.loc[df["dataset_id"].astype(str).eq(ds_id)]
+                sets = self._ds_sets[ds_id]
+                sets["peptides"].update(str(v) for v in grp["peptide"].dropna().unique())
+                sets["samples"].update(str(v) for v in grp["sample_id"].dropna().unique())
+                sets["conditions"].update(
+                    str(v) for v in grp["condition_id"].replace("", pd.NA).dropna().unique()
+                )
+                if "contrast_group_id" in grp.columns:
+                    sets["contrast_groups"].update(
+                        str(v)
+                        for v in grp["contrast_group_id"].replace("", pd.NA).dropna().unique()
+                    )
+                if "ms_sample_id" in grp.columns:
+                    ms_g = grp["ms_sample_id"].astype("string").fillna("").str.strip()
+                    sets["linked_ms_samples"].update(str(v) for v in ms_g[ms_g.ne("")].unique())
+                cur["n_rows"] += int(ds_entry["n_rows"])
+                cur["n_peptides"] = len(sets["peptides"])
+                cur["n_samples"] = len(sets["samples"])
+                cur["n_conditions"] = len(sets["conditions"])
+                cur["n_contrast_groups"] = len(sets["contrast_groups"])
+                cur["n_observed_rows"] += int(ds_entry["n_observed_rows"])
+                cur["n_missing_rows"] += int(ds_entry["n_missing_rows"])
+                cur["n_censored_rows"] += int(ds_entry["n_censored_rows"])
+                cur["n_linkable_ms_rows"] += int(ds_entry["n_linkable_ms_rows"])
+                cur["n_linked_ms_sample_rows"] += int(ds_entry["n_linked_ms_sample_rows"])
+                cur["n_linked_ms_samples"] = len(sets["linked_ms_samples"])
+                cur["measurement_units"] = sorted(
+                    set(cur["measurement_units"]) | set(ds_entry["measurement_units"])
+                )
+                cur["measured_pools"] = sorted(
+                    set(cur["measured_pools"]) | set(ds_entry["measured_pools"])
+                )
+                cur["processing_pathways"] = sorted(
+                    set(cur["processing_pathways"]) | set(ds_entry["processing_pathways"])
+                )
+
+    def to_dict(self) -> dict[str, Any]:
+        if self.n_rows == 0:
+            return summarize_quantitative_ms(empty_quantitative_ms_frame())
+        return {
+            "n_rows": self.n_rows,
+            "n_datasets": len(self.datasets),
+            "n_peptides": len(self.peptides),
+            "n_samples": len(self.samples),
+            "n_conditions": len(self.conditions),
+            "n_contrast_groups": len(self.contrast_groups),
+            "counts_by_value_status": dict(self.counts_by_value_status),
+            "counts_by_unit": dict(self.counts_by_unit),
+            "counts_by_pool": dict(self.counts_by_pool),
+            "counts_by_pathway": dict(self.counts_by_pathway),
+            "counts_by_lod_basis": dict(self.counts_by_lod_basis),
+            "counts_by_quantification_level": dict(self.counts_by_quantification_level),
+            "counts_by_quant_metric": dict(self.counts_by_quant_metric),
+            "counts_by_quant_evidence_type": dict(self.counts_by_quant_evidence_type),
+            "counts_by_ion_mobility_mode": dict(self.counts_by_ion_mobility_mode),
+            "n_rows_with_lod_value": self.n_rows_with_lod_value,
+            "n_rows_with_lloq_value": self.n_rows_with_lloq_value,
+            "n_imputed_rows": self.n_imputed_rows,
+            "n_mbr_rows": self.n_mbr_rows,
+            "n_linkable_ms_rows": self.n_linkable_ms_rows,
+            "n_linked_ms_sample_rows": self.n_linked_ms_sample_rows,
+            "n_linked_ms_samples": len(self.linked_ms_samples),
+            "n_ion_mobility_rows": self.n_ion_mobility_rows,
+            "n_ptm_rows": self.n_ptm_rows,
+            "counts_by_ptm": dict(sorted(self.counts_by_ptm.items())),
+            "by_dataset": [self._by_dataset[k] for k in sorted(self._by_dataset)],
+        }
+
+
+def write_quantitative_ms_parquet_stream(
+    frames: Iterable[pd.DataFrame],
+    out_path: str | Path | None = None,
+    *,
+    meta_path: str | Path | None = None,
+    samples_df: pd.DataFrame | None = None,
+    already_finalized: bool = False,
+    row_group_size: int = 250_000,
+) -> dict[str, Any]:
+    """Stream-validate and atomically write ``quantitative_ms.parquet`` one chunk at a time (#1865)."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    target = Path(out_path) if out_path is not None else quantitative_ms_path()
+    meta_target = (
+        Path(meta_path) if meta_path is not None else target.with_name(target.stem + "_meta.json")
+    )
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    if samples_df is not None:
+        ms_sample_link_status = (
+            "resolved_against_samples_parquet"
+            if not samples_df.empty
+            else "unlinked_empty_samples_table"
+        )
+    else:
+        ms_sample_link_status = "unlinked_no_samples_table"
+
+    schema = _quantitative_ms_arrow_schema()
+    acc = _QuantitativeMsSummaryAccumulator()
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+
+    try:
+        with pq.ParquetWriter(tmp_path, schema, compression="snappy") as writer:
+            wrote_any = False
+            for raw_chunk in frames:
+                if raw_chunk is None or raw_chunk.empty:
+                    continue
+                chunk = raw_chunk if already_finalized else _finalize_quantitative_frame(raw_chunk)
+                if already_finalized:
+                    validate_quantitative_ms_frame(chunk)
+                if samples_df is not None:
+                    if not chunk.empty and not samples_df.empty:
+                        chunk = chunk.copy()
+                        chunk["ms_sample_id"] = resolve_quantitative_ms_sample_links(
+                            chunk, samples_df
+                        )
+                        chunk = backfill_quantitative_ms_sample_covariates(chunk, samples_df)
+                    validate_quantitative_ms_sample_links(chunk, samples_df)
+                chunk = chunk.sort_values(
+                    ["dataset_id", "measured_pool", "sample_id", "peptide", "measurement_id"],
+                    kind="mergesort",
+                    ignore_index=True,
+                )
+                acc.update(chunk)
+                n_chunk = len(chunk)
+                for start in range(0, n_chunk, row_group_size):
+                    sub = chunk.iloc[start : start + row_group_size]
+                    tbl = pa.Table.from_pandas(sub, schema=schema, preserve_index=False)
+                    writer.write_table(tbl)
+                    del tbl, sub
+                wrote_any = True
+                del chunk
+                gc.collect()
+            if not wrote_any:
+                if samples_df is not None:
+                    validate_quantitative_ms_sample_links(empty_quantitative_ms_frame(), samples_df)
+                empty_tbl = pa.Table.from_pandas(
+                    empty_quantitative_ms_frame(), schema=schema, preserve_index=False
+                )
+                writer.write_table(empty_tbl)
+        os.replace(tmp_path, target)
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
+
+    sha256 = _sha256_file(target)
+    meta = {
+        "schema_version": SCHEMA_VERSION,
+        "parquet_file": target.name,
+        "sha256": sha256,
+        "size_bytes": target.stat().st_size,
+        "ms_sample_link_status": ms_sample_link_status,
+        **acc.to_dict(),
+    }
+    meta_target.write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return meta
+
+
 def write_quantitative_ms_parquet(
     frames: list[pd.DataFrame] | pd.DataFrame,
     out_path: str | Path | None = None,
@@ -3354,7 +3637,7 @@ def write_quantitative_ms_parquet(
     target.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_parquet(combined, target)
 
-    sha256 = hashlib.sha256(target.read_bytes()).hexdigest()
+    sha256 = _sha256_file(target)
     meta = {
         "schema_version": SCHEMA_VERSION,
         "parquet_file": target.name,
@@ -3396,7 +3679,7 @@ def load_quantitative_ms(
             meta = json.loads(meta_file.read_text(encoding="utf-8"))
             expected = meta.get("sha256")
             if expected:
-                actual = hashlib.sha256(target.read_bytes()).hexdigest()
+                actual = _sha256_file(target)
                 if actual != expected:
                     raise ValueError(
                         f"SHA-256 mismatch for {target}: expected {expected}, got {actual}"
@@ -16837,20 +17120,30 @@ def build_quantitative_ms(
             for ds_id in ds_ids
         }
 
-    frames: list[pd.DataFrame] = []
-    for ds_id in ds_ids:
-        if verbose:
-            print(f"Ingesting {ds_id} from {source_dirs[ds_id]} ...")
-        df = ingest_quantitative_ms_dataset(ds_id, source_dirs[ds_id])
-        if verbose:
-            print(f"  -> {len(df):,} rows ({df['peptide'].nunique():,} unique peptides)")
-        if not df.empty:
-            frames.append(df)
-
     resolved_samples = samples_df
     if link_samples and resolved_samples is None:
         samples_p = dataset_path("samples.parquet", root=data_dir())
         if samples_p.exists():
             resolved_samples = pd.read_parquet(samples_p)
 
-    return write_quantitative_ms_parquet(frames, out_path=out_path, samples_df=resolved_samples)
+    # Stream datasets in sorted dataset_id order so peak RAM stays bounded by a single
+    # cohort while preserving exact global sort order and summary metadata (#1865).
+    ordered_ds_ids = sorted(dict.fromkeys(ds_ids))
+
+    def _iter_datasets() -> Iterable[pd.DataFrame]:
+        for ds_id in ordered_ds_ids:
+            if verbose:
+                print(f"Ingesting {ds_id} from {source_dirs[ds_id]} ...")
+            df = ingest_quantitative_ms_dataset(ds_id, source_dirs[ds_id])
+            if verbose:
+                print(f"  -> {len(df):,} rows ({df['peptide'].nunique():,} unique peptides)")
+            if not df.empty:
+                yield df
+            del df
+
+    return write_quantitative_ms_parquet_stream(
+        _iter_datasets(),
+        out_path=out_path,
+        samples_df=resolved_samples,
+        already_finalized=True,
+    )
