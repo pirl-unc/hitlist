@@ -639,6 +639,10 @@ def test_phase2b_expression_linkage_and_c1r_class2_pairing_1867() -> None:
     assert multi.expression_match_tier == 6
 
     # 3. C1R Class II carries verified IPD-IMGT/HLA IHW09208 paired heterodimers (DR + DQ + DP).
+    from dataclasses import dataclass
+
+    from hitlist.training_export import expand_allele_set_tokens
+
     assert set(_C1R_HLA2.split(";")) == {
         "HLA-DRB1*12:01",
         "HLA-DRB3*02:02",
@@ -646,10 +650,49 @@ def test_phase2b_expression_linkage_and_c1r_class2_pairing_1867() -> None:
         "HLA-DPA1*02:01/DPB1*04:01",
         "HLA-DPA1*02:01/DPB1*04:02",
     }
-    mb = MhcCatalogBuilder()
-    mb.register_allele_sets([_C1R_HLA2])
+    expanded = expand_allele_set_tokens(_C1R_HLA2)
+    assert len(expanded) == 5
+
+    @dataclass
+    class _Chain:
+        gene: str
+
+    @dataclass
+    class _Ecto:
+        allele: str
+        mhc_class: str = "II"
+        species: str = "Homo sapiens"
+        species_category: str = "human"
+        groove1: str = "G1"
+        groove2: str = "G2"
+        stalk1: str = "S1"
+        stalk2: str = "S2"
+        alpha_entry: _Chain | None = None
+        beta_entry: _Chain | None = None
+        mutations: tuple[str, ...] = ()
+
+    class _PairedClass2Catalog:
+        def resolve_ectodomain(
+            self, token: str, *, stalk_fallback: bool = True, allow_default_dra: bool = True
+        ) -> _Ecto | None:
+            tok = token.strip()
+            # Reject unpaired beta-only DP/DQ alleles (reproduces #1867 failure mode).
+            if ("DPB1" in tok and "DPA1" not in tok) or ("DQB1" in tok and "DQA1" not in tok):
+                return None
+            if tok in set(expanded):
+                gene = "DRB1" if "DRB1" in tok else ("DRB3" if "DRB3" in tok else tok[:8])
+                return _Ecto(allele=tok, alpha_entry=_Chain("A"), beta_entry=_Chain(gene))
+            return None
+
+    mb = MhcCatalogBuilder(catalog=_PairedClass2Catalog())
+    mb.register_allele_sets([_C1R_HLA2, "HLA-DPB1*04:01;HLA-DPB1*04:02"])
     mb.finalize_table()
     mids, status, mhc_cls = mb.resolve_allele_set(_C1R_HLA2, is_untyped_modality=False)
     assert status == "resolved"
     assert mhc_cls == "II"
     assert len(mids) == 5
+    bad_mids, bad_status, _ = mb.resolve_allele_set(
+        "HLA-DPB1*04:01;HLA-DPB1*04:02", is_untyped_modality=False
+    )
+    assert bad_mids == []
+    assert bad_status == "unresolved_excluded"
