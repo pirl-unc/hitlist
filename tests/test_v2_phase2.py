@@ -1434,7 +1434,7 @@ def test_v2_alkylation_tcell_pmid_and_contrast_censoring_1757_1771(tmp_path: Pat
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 12
+    assert manifest["schema_version"] == 13
     rel = hitlist.open_release(out_dir, verify_hashes=True)
     s_df = rel.samples.to_pandas()
     qms_s = s_df[s_df["dataset_id"] == "ds_ko"]
@@ -2412,7 +2412,7 @@ def test_vdjdb_paired_tcr_and_pmid_years_cache_1780_1781(
         verbose=False,
     )
     # 1 tcell + 7 distinct VDJdb rows + 55 fixed-chain library rows = 63
-    assert manifest["schema_version"] == 12
+    assert manifest["schema_version"] == 13
     assert manifest["files"]["receptor_assays.parquet"]["n_rows"] == 63
 
     rel = open_release(out_dir)
@@ -3603,7 +3603,7 @@ def test_v2_schema_v7_vocab_multivertebrate_expression_and_insilico_filter(
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 12
+    assert manifest["schema_version"] == 13
     assert "fractionation" not in SAMPLES_SCHEMA.names
     assert "n_fractions" not in SAMPLES_SCHEMA.names
     assert {
@@ -3896,7 +3896,7 @@ def test_v2_schema_v8_chemistry_physics_splits_crystals_overlap_and_fbs(tmp_path
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 12
+    assert manifest["schema_version"] == 13
 
     rel = hitlist.open_release(out_dir, verify_hashes=True)
     s_df = rel.samples.to_pandas()
@@ -4863,7 +4863,7 @@ def test_v2_training_set_overlap_registry_parsers_and_decoy_exclusion(tmp_path: 
         verify=True,
         verbose=False,
     )
-    assert manifest["schema_version"] == 12
+    assert manifest["schema_version"] == 13
     tso_meta = manifest["training_set_overlap_sources"]
     assert tso_meta["netmhcpan_4_2"]["status"] == "loaded"
     assert tso_meta["netmhcpan_4_2"]["n_unique_peptides"] == 5
@@ -5119,6 +5119,7 @@ def _sample_row_1802(sid: int, prof: str, bk: str, bp: str) -> dict[str, object]
         "perturbation_mode": "none",
         "ms_scope": "mhc_elution",
         "ms_acquisition_scheme": "dda",
+        "ms_acquisition_paradigm": "dda",
         "ms_analyzer_family": "orbitrap",
         "ms_ion_mobility": "none",
         "ms_fragmentation_mode": "hcd",
@@ -5127,9 +5128,14 @@ def _sample_row_1802(sid: int, prof: str, bk: str, bp: str) -> dict[str, object]
         "ms_alkylation_timing": "none",
         "ms_labeling_chemistry": "label_free",
         "ms_prep_protocol": "acid_elution_ip",
-        "ms_search_mode": "canonical",
+        "ms_search_mode": "database_search",
         "ms_rescoring_method": "none",
-        "ms_id_evidence": "unreported",
+        "ms_id_evidence": "msms_direct",
+        "ms_quant_ion_source": "ms1_precursor",
+        "ms_dia_window_tier": "not_applicable",
+        "ms_dia_window_width_th": None,
+        "ms_library_provenance": "not_applicable",
+        "ms_binding_post_filter": "none",
         "digestion_enzyme": "",
         "assay_preparation": "cellular",
         "assay_mechanism": "mass_spectrometry",

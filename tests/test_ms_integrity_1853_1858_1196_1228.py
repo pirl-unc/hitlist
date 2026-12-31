@@ -219,7 +219,7 @@ def test_qms_preserves_eligibility_contaminants_irt_and_non_training_roles_1854(
     tmp_path: Path,
 ) -> None:
     """#1854: decoys, contaminants, Biognosys iRT, excluded batches, and differential summaries survive export."""
-    assert SCHEMA_VERSION == 12
+    assert SCHEMA_VERSION == 13
     assert {
         "reverse_decoy_flagged",
         "contaminant_flagged",

@@ -92,8 +92,6 @@ from ..stability_context import (
 )
 from ..tcell_immunogenicity import classify_antigen_origin
 from ..training_export import (
-    _DIA_ACQ_SCHEMES,
-    MS_TEN_AXIS_COLUMNS,
     MhcCatalogBuilder,
     _classify_contrast_type,
     _compute_contrast_censoring,
@@ -103,17 +101,32 @@ from ..training_export import (
     _parse_qual_binding_method,
     _pkg_version,
     installed_mhcseqs_catalog_metadata,
+    parse_pmid,
+)
+from .ms_ontology import (
+    MS_ALKYLATION_TIMING_VALUES,
+    MS_REDUCTION_REAGENT_VALUES,
+    MS_TEN_AXIS_COLUMNS,
+    acquisition_scheme_to_paradigm,
+    derive_ms_dia_window_tier,
+    finalize_sample_ms_protocol,
     normalize_ms_acquisition_scheme,
     normalize_ms_alkylation_state,
     normalize_ms_analyzer_family,
+    normalize_ms_binding_post_filter,
+    normalize_ms_fdr_level,
+    normalize_ms_fdr_tier,
     normalize_ms_fragmentation_mode,
     normalize_ms_id_evidence,
     normalize_ms_ion_mobility,
     normalize_ms_labeling_chemistry,
+    normalize_ms_library_provenance,
     normalize_ms_prep_protocol,
+    normalize_ms_protocol,
+    normalize_ms_quant_ion_source,
     normalize_ms_rescoring_method,
     normalize_ms_search_mode,
-    parse_pmid,
+    overlay_curated_ms_protocol,
 )
 from .proteome_mapper import (
     ProteinRecord,
@@ -132,11 +145,7 @@ from .schema import (
     EXPRESSION_BACKEND_VALUES,
     EXPRESSION_SCHEMA,
     HUMAN_ONLY_EXPRESSION_BACKENDS,
-    MS_ALKYLATION_TIMING_VALUES,
-    MS_FDR_LEVEL_VALUES,
-    MS_FDR_TIER_VALUES,
     MS_PEPTIDES_SCHEMA,
-    MS_REDUCTION_REAGENT_VALUES,
     PAIRED_COMPARISONS_SCHEMA,
     PMHC_ASSAYS_SCHEMA,
     PROCESSING_ASSAYS_SCHEMA,
@@ -230,20 +239,6 @@ def _normalize_antigen_origin(raw: str) -> str:
     if not low:
         return ""
     return low if low in ANTIGEN_ORIGIN_VALUES else "unknown"
-
-
-def _normalize_ms_fdr_tier(raw: str) -> str:
-    low = raw.strip().lower()
-    if not low:
-        return ""
-    return low if low in MS_FDR_TIER_VALUES else "unknown"
-
-
-def _normalize_ms_fdr_level(raw: str) -> str:
-    low = raw.strip().lower()
-    if not low:
-        return ""
-    return low if low in MS_FDR_LEVEL_VALUES else "unknown"
 
 
 # ── Small Scalar Helpers ──────────────────────────────────────────────────────
@@ -452,6 +447,8 @@ class _QmsContrastRow(NamedTuple):
     quantity_kind: str = ""
     stable_key: str = ""
     perturbation_mode: str = ""
+    ms_search_mode: str = ""
+    search_engine: str = ""
 
 
 class _PaContrastRow(NamedTuple):
@@ -1805,17 +1802,6 @@ def _resolve_curated_ms_chemistry(
     return alk, red, timing
 
 
-_SPECIALIZED_IP_PREP_PROTOCOLS: frozenset[str] = frozenset(
-    {
-        "acid_elution_ip_brp_fractionated",
-        "acid_elution_ip_scx_fractionated",
-        "sequential_ip",
-        "low_input_micro_ip",
-        "secreted_mhc_ip",
-    }
-)
-
-
 _CONTAMINANT_ELIGIBILITY_STATUSES: frozenset[str] = frozenset(
     {
         "contaminant_flagged",
@@ -1872,9 +1858,9 @@ _STALE_BUNDLE_PROTOCOL_CORRECTIONS_1857: dict[int, dict[str, tuple[set[str], str
 }
 
 
-def _load_ms_acq_protocol_by_pmid() -> dict[int, dict[str, str]]:
-    """Build normalized MS physics protocol defaults per PMID from ``ms_acquisition.yaml`` (#1848)."""
-    out: dict[int, dict[str, str]] = {}
+def _load_ms_acq_protocol_by_pmid() -> dict[int, dict[str, Any]]:
+    """Build normalized MS physics protocol defaults per PMID from ``ms_acquisition.yaml`` (#1848, #1881)."""
+    out: dict[int, dict[str, Any]] = {}
     try:
         acq = load_ms_acquisition()
     except Exception:
@@ -1882,91 +1868,32 @@ def _load_ms_acq_protocol_by_pmid() -> dict[int, dict[str, str]]:
     for pmid_int, entry in (acq.get("pmids") or {}).items():
         if not isinstance(entry, Mapping):
             continue
-        inst = _clean_str(entry.get("instrument"))
-        acq_mode = _clean_str(entry.get("acquisition_mode"))
-        im = _clean_enum_str(entry.get("ion_mobility_mode"))
-        frag = _clean_str(entry.get("fragmentation"))
-        lbl = _clean_str(entry.get("labeling"))
-        prep = _clean_str(entry.get("prep_protocol"))
-        se = _clean_str(entry.get("search_engine"))
-        smode = _clean_str(entry.get("search_mode"))
-        raw_rescore = _clean_enum_str(entry.get("rescoring_method"))
-        sch = normalize_ms_acquisition_scheme(acq_mode)
-        out[int(pmid_int)] = {
-            "ms_acquisition_scheme": sch,
-            "ms_analyzer_family": normalize_ms_analyzer_family(inst),
-            "ms_ion_mobility": normalize_ms_ion_mobility(im, inst, acq_mode),
-            "ms_fragmentation_mode": normalize_ms_fragmentation_mode(frag),
-            "ms_labeling_chemistry": normalize_ms_labeling_chemistry(lbl),
-            "ms_prep_protocol": normalize_ms_prep_protocol(prep, "mhc_elution"),
-            "ms_search_mode": normalize_ms_search_mode(smode, se, sch),
-            "ms_rescoring_method": normalize_ms_rescoring_method(se, "", raw_rescore),
-        }
+        out[int(pmid_int)] = normalize_ms_protocol(
+            acquisition_mode=_clean_str(entry.get("acquisition_mode")),
+            instrument=_clean_str(entry.get("instrument")),
+            ion_mobility_mode=_clean_enum_str(entry.get("ion_mobility_mode")),
+            fragmentation=_clean_str(entry.get("fragmentation")),
+            alkylation_state=_clean_enum_str(entry.get("alkylation_state")),
+            search_modifications=entry.get("search_modifications"),
+            reduction_reagent=_clean_enum_str(entry.get("reduction_reagent")) or "unknown",
+            alkylation_timing=_clean_enum_str(entry.get("alkylation_timing")) or "unknown",
+            labeling=_clean_str(entry.get("labeling")),
+            prep_protocol=_clean_str(entry.get("prep_protocol")),
+            measured_pool="mhc_elution",
+            search_mode=_clean_str(entry.get("search_mode")),
+            search_engine=_clean_str(entry.get("search_engine")),
+            rescoring_method=_clean_enum_str(entry.get("rescoring_method")),
+            quant_ion_source=_clean_str(entry.get("quant_ion_source")),
+            dia_window_tier=_clean_str(entry.get("dia_window_tier")),
+            dia_window_width_th=entry.get("dia_window_width_th"),
+            library_provenance=_clean_str(entry.get("library_provenance")),
+            binding_post_filter=_clean_enum_str(entry.get("binding_post_filter")),
+        )
     return out
 
 
-def _overlay_curated_ms_protocol(
-    proto: dict[str, str],
-    curated: Mapping[str, str] | None,
-    *,
-    inferred_axes: Collection[str] = (),
-) -> dict[str, str]:
-    """Overlay verified ``ms_acquisition.yaml`` protocol axes onto older bundle metadata (#1848, #1851).
-
-    Explicit sample-level values (including explicit ``"spectral_library"`` or ``"none"``)
-    take precedence over study-level defaults. Only axes missing/``"unknown"`` on ``proto``,
-    or explicitly marked in ``inferred_axes`` because the sample row omitted that field and
-    normalization inferred a fallback from ``search_engine``, inherit verified study defaults.
-    """
-    if not curated:
-        return proto
-    inferred = set(inferred_axes)
-    out = dict(proto)
-    for ax in (
-        "ms_acquisition_scheme",
-        "ms_analyzer_family",
-        "ms_ion_mobility",
-        "ms_fragmentation_mode",
-        "ms_labeling_chemistry",
-        "ms_prep_protocol",
-        "ms_search_mode",
-    ):
-        cur_val = curated.get(ax, "unknown")
-        if cur_val and cur_val != "unknown" and out.get(ax, "unknown") == "unknown":
-            out[ax] = cur_val
-    # Upgrade generic acid_elution_ip to verified specialized IP subtypes (bRP, SCX, sequential, sHLA, micro-IP)
-    cur_prep = curated.get("ms_prep_protocol", "unknown")
-    if cur_prep in _SPECIALIZED_IP_PREP_PROTOCOLS and out.get("ms_prep_protocol") in {
-        "unknown",
-        "acid_elution_ip",
-    }:
-        out["ms_prep_protocol"] = cur_prep
-    # Upgrade inferred DIA search_mode when primary source verifies library-free direct_dia,
-    # while preserving any explicit sample-level override (e.g. spectral_library) (#1851).
-    if (
-        curated.get("ms_search_mode") == "direct_dia"
-        and out.get("ms_acquisition_scheme") in (_DIA_ACQ_SCHEMES | {"mixed", "unknown"})
-        and (out.get("ms_search_mode") in {"", "unknown"} or "ms_search_mode" in inferred)
-    ):
-        out["ms_search_mode"] = "direct_dia"
-    # Upgrade analyzer family when older bundle stored generic tof/orbitrap for ZenoTOF/Astral
-    cur_fam = curated.get("ms_analyzer_family", "unknown")
-    if cur_fam in {"orbitrap_astral", "zenotof"} and out.get("ms_analyzer_family") in {
-        "unknown",
-        "orbitrap",
-        "tof",
-    }:
-        out["ms_analyzer_family"] = cur_fam
-    # Populate curated rescoring_method only when omitted/unknown (or inferred "none" from
-    # search_engine), never overwriting an explicit sample-level rescoring_method="none" (#1851).
-    cur_rescore = curated.get("ms_rescoring_method", "unknown")
-    cur_out_rescore = out.get("ms_rescoring_method", "unknown")
-    if cur_rescore not in {"", "unknown", "none"} and (
-        cur_out_rescore in {"", "unknown"}
-        or (cur_out_rescore == "none" and "ms_rescoring_method" in inferred)
-    ):
-        out["ms_rescoring_method"] = cur_rescore
-    return out
+# Backward-compatible private alias for tests importing from hitlist.release.collate.
+_overlay_curated_ms_protocol = overlay_curated_ms_protocol
 
 
 def _default_sample_row(sample_id: int, sample_key: str) -> dict[str, Any]:
@@ -2013,6 +1940,7 @@ def _default_sample_row(sample_id: int, sample_key: str) -> dict[str, Any]:
         "perturbation_mode": "",
         "ms_scope": "",
         "ms_acquisition_scheme": "",
+        "ms_acquisition_paradigm": "",
         "ms_analyzer_family": "",
         "ms_ion_mobility": "",
         "ms_fragmentation_mode": "",
@@ -2024,6 +1952,11 @@ def _default_sample_row(sample_id: int, sample_key: str) -> dict[str, Any]:
         "ms_search_mode": "",
         "ms_rescoring_method": "",
         "ms_id_evidence": "",
+        "ms_quant_ion_source": "",
+        "ms_dia_window_tier": "",
+        "ms_dia_window_width_th": None,
+        "ms_library_provenance": "",
+        "ms_binding_post_filter": "",
         "digestion_enzyme": "",
         "assay_preparation": "",
         "assay_mechanism": "",
@@ -2180,8 +2113,8 @@ class SampleRegistry:
         self._key_to_id: dict[str, int] = {}
         self._rows: list[dict[str, Any]] = []
         self.bundle_ms_sid_map: dict[str, int] = {}
-        self.ms_proto_by_sid: dict[str, dict[str, str]] = {}
-        self.ms_proto_by_pmid: dict[int, dict[str, str]] = {}
+        self.ms_proto_by_sid: dict[str, dict[str, Any]] = {}
+        self.ms_proto_by_pmid: dict[int, dict[str, Any]] = {}
         self.available_rna_profiles: frozenset[tuple[str, str]] | None = (
             frozenset(available_rna_profiles) if available_rna_profiles is not None else None
         )
@@ -2509,7 +2442,6 @@ class SampleRegistry:
             smode = _clean_str(rec.get("search_mode"))
             raw_rescore = _clean_enum_str(rec.get("rescoring_method"))
 
-            sch = normalize_ms_acquisition_scheme(acq, qmeth)
             alk_state, red_reagent, alk_timing = _resolve_curated_ms_chemistry(
                 pmid, normalize_ms_alkylation_state(alk, smods)
             )
@@ -2518,21 +2450,26 @@ class SampleRegistry:
                 inferred_axes.add("ms_search_mode")
             if not raw_rescore:
                 inferred_axes.add("ms_rescoring_method")
-            proto = _overlay_curated_ms_protocol(
-                {
-                    "ms_acquisition_scheme": sch,
-                    "ms_analyzer_family": normalize_ms_analyzer_family(inst, inst_fam),
-                    "ms_ion_mobility": normalize_ms_ion_mobility(im, inst, acq),
-                    "ms_fragmentation_mode": normalize_ms_fragmentation_mode(frag),
-                    "ms_alkylation_state": alk_state,
-                    "ms_reduction_reagent": red_reagent,
-                    "ms_alkylation_timing": alk_timing,
-                    "ms_labeling_chemistry": normalize_ms_labeling_chemistry(lbl, qmeth),
-                    "ms_prep_protocol": normalize_ms_prep_protocol(prep, "mhc_elution"),
-                    "ms_search_mode": normalize_ms_search_mode(smode, se, sch),
-                    "ms_rescoring_method": normalize_ms_rescoring_method(se, se_fam, raw_rescore),
-                    "ms_id_evidence": "unknown",
-                },
+            proto = overlay_curated_ms_protocol(
+                normalize_ms_protocol(
+                    acquisition_mode=acq,
+                    quantification_method=qmeth,
+                    instrument=inst,
+                    instrument_family=inst_fam,
+                    ion_mobility_mode=im,
+                    fragmentation=frag,
+                    alkylation_state=alk_state,
+                    reduction_reagent=red_reagent,
+                    alkylation_timing=alk_timing,
+                    labeling=lbl,
+                    prep_protocol=prep,
+                    measured_pool="mhc_elution",
+                    search_mode=smode,
+                    search_engine=se,
+                    search_engine_family=se_fam,
+                    rescoring_method=raw_rescore,
+                    ms_id_evidence="unknown",
+                ),
                 curated_proto_by_pmid.get(pmid) if pmid is not None else None,
                 inferred_axes=inferred_axes,
             )
@@ -2543,10 +2480,21 @@ class SampleRegistry:
                 ].items():
                     if proto.get(ax) in stale_vals:
                         proto[ax] = corrected_val
+                eff_sch = str(proto.get("ms_acquisition_scheme") or "unknown")
+                eff_par = acquisition_scheme_to_paradigm(eff_sch)
+                proto["ms_acquisition_paradigm"] = eff_par
+                wt, ww = derive_ms_dia_window_tier(
+                    proto.get("ms_dia_window_tier", ""),
+                    proto.get("ms_dia_window_width_th"),
+                    scheme=eff_sch,
+                    paradigm=eff_par,
+                )
+                proto["ms_dia_window_tier"] = wt
+                proto["ms_dia_window_width_th"] = ww
             self.ms_proto_by_sid[raw_sid] = proto
             if pmid is not None:
                 for ax, val in proto.items():
-                    if val and val != "unknown":
+                    if isinstance(val, str) and val and val != "unknown":
                         pmid_proto_votes[pmid][ax][val] += 1
 
             ko = _clean_str(rec.get("condition_knockout_genes"))
@@ -2720,8 +2668,8 @@ class SampleRegistry:
                 allele_pairing_status=_clean_str(rec.get("allele_pairing_status")),
                 mhc_capture_locus=cap_locus,
                 capture_clone=cap_clone,
-                fdr_tier=_normalize_ms_fdr_tier(_clean_str(rec.get("fdr_tier"))),
-                fdr_level=_normalize_ms_fdr_level(_clean_str(rec.get("fdr_level"))),
+                fdr_tier=normalize_ms_fdr_tier(_clean_str(rec.get("fdr_tier"))),
+                fdr_level=normalize_ms_fdr_level(_clean_str(rec.get("fdr_level"))),
                 specimen_context=_extract_specimen_context(rec),
                 processing_pathway="endogenous_mhc_presentation",
                 absent_machinery=ko,
@@ -2738,8 +2686,17 @@ class SampleRegistry:
             self.bundle_ms_sid_map[raw_sid] = sid
 
         for pmid, ax_votes in pmid_proto_votes.items():
-            resolved: dict[str, str] = {}
-            for ax in (*MS_TEN_AXIS_COLUMNS, "ms_reduction_reagent", "ms_alkylation_timing"):
+            resolved: dict[str, Any] = {}
+            for ax in (
+                *MS_TEN_AXIS_COLUMNS,
+                "ms_acquisition_paradigm",
+                "ms_reduction_reagent",
+                "ms_alkylation_timing",
+                "ms_quant_ion_source",
+                "ms_dia_window_tier",
+                "ms_library_provenance",
+                "ms_binding_post_filter",
+            ):
                 votes = ax_votes.get(ax)
                 if votes:
                     resolved[ax] = max(votes.items(), key=lambda kv: (kv[1], kv[0]))[0]
@@ -2993,20 +2950,6 @@ class SampleRegistry:
                             row["ms_alkylation_timing"] = "none"
                     elif n_cam >= 10 and n_cysmod >= 10:
                         row["ms_alkylation_state"] = "mixed"
-            if not row["ms_scope"]:
-                row["ms_reduction_reagent"] = ""
-                row["ms_alkylation_timing"] = ""
-            else:
-                if (
-                    not row["ms_reduction_reagent"]
-                    or row["ms_reduction_reagent"] not in MS_REDUCTION_REAGENT_VALUES
-                ):
-                    row["ms_reduction_reagent"] = "unknown"
-                if (
-                    not row["ms_alkylation_timing"]
-                    or row["ms_alkylation_timing"] not in MS_ALKYLATION_TIMING_VALUES
-                ):
-                    row["ms_alkylation_timing"] = "unknown"
             prof = row["expression_profile_id"]
             if prof:
                 backend = row["expression_backend"]
@@ -3025,7 +2968,7 @@ class SampleRegistry:
                 row["bulk_protein_profile_id"] = ""
 
             # Single-source-of-truth controlled-vocabulary normalization across all modalities
-            # (SCHEMA_VERSION = 7; guarantees uniform enums regardless of sample origin).
+            # (SCHEMA_VERSION = 7..13; guarantees uniform enums regardless of sample origin).
             row["dataset_id"] = normalize_dataset_id(row["dataset_id"])
             row["mhc_class"] = normalize_mhc_class_v2(row["mhc_class"])
             canon_tissue, organ_sys = normalize_source_tissue_and_organ(
@@ -3043,6 +2986,8 @@ class SampleRegistry:
             row["mhc_capture_locus"] = c_locus
             row["assay_mechanism"] = normalize_assay_mechanism(row["assay_mechanism"])
             row["assay_detector"] = normalize_assay_detector(row["assay_detector"])
+            # Enforce universal frozen MS protocol ontology, paradigm & scoping (#1881).
+            finalize_sample_ms_protocol(row)
 
         arrays: list[pa.Array] = []
         for field in SAMPLES_SCHEMA:
@@ -5353,25 +5298,32 @@ def _stream_quantitative_ms(
     pf = pq.ParquetFile(qms_path)
     avail = set(pf.schema_arrow.names)
 
-    # Identify datasets that participate in APC, cross-pool, or DIA-vs-DDA contrasts.
+    # Identify datasets that participate in APC, cross-pool, DIA-vs-DDA, or cross-DIA contrasts (#1881).
     scan_cols = [
         c
-        for c in ("dataset_id", "control_condition_id", "measured_pool", "acquisition_mode")
+        for c in (
+            "dataset_id",
+            "control_condition_id",
+            "contrast_group_id",
+            "measured_pool",
+            "acquisition_mode",
+        )
         if c in avail
     ]
     scan_df = pd.read_parquet(qms_path, columns=scan_cols)
     contrast_datasets: set[str] = set()
     if not scan_df.empty and "dataset_id" in scan_df.columns:
-        if "control_condition_id" in scan_df.columns:
-            has_c = scan_df["control_condition_id"].astype("string").fillna("").str.strip().ne("")
-            contrast_datasets.update(scan_df.loc[has_c, "dataset_id"].astype(str).unique())
+        for flag_col in ("control_condition_id", "contrast_group_id"):
+            if flag_col in scan_df.columns:
+                has_c = scan_df[flag_col].astype("string").fillna("").str.strip().ne("")
+                contrast_datasets.update(scan_df.loc[has_c, "dataset_id"].astype(str).unique())
         if {"measured_pool", "acquisition_mode"} <= set(scan_df.columns):
             for (ds, _pool), grp in scan_df.groupby(["dataset_id", "measured_pool"], sort=False):
-                schemes = {
-                    normalize_ms_acquisition_scheme(a)
+                paradigms = {
+                    acquisition_scheme_to_paradigm(normalize_ms_acquisition_scheme(a))
                     for a in grp["acquisition_mode"].dropna().astype(str).unique()
                 }
-                if (schemes & _DIA_ACQ_SCHEMES) and (schemes & {"dda", "dda_pasef"}):
+                if "dia" in paradigms and "dda" in paradigms:
                     contrast_datasets.add(str(ds))
     del scan_df
 
@@ -5778,22 +5730,44 @@ def _stream_quantitative_ms(
                 q_pool_ov = (q_reg.get("pool_overrides") or {}).get(pool) or {}
                 q_arm_ov = (q_reg.get("arm_metadata") or {}).get(cids[i]) or {}
 
-                def _reg_str(field_name: str, _ao=q_arm_ov, _po=q_pool_ov, _rg=q_reg) -> str:
-                    val = _ao.get(field_name) or _po.get(field_name) or _rg.get(field_name) or ""
-                    return str(val).strip()
+                def _reg_val(
+                    field_name: str,
+                    *,
+                    inherit_study_on_bulk: bool = True,
+                    _ao=q_arm_ov,
+                    _po=q_pool_ov,
+                    _rg=q_reg,
+                    _is_bulk=is_bulk,
+                ) -> Any:
+                    if field_name in _ao and _ao[field_name] is not None:
+                        return _ao[field_name]
+                    if field_name in _po and _po[field_name] is not None:
+                        return _po[field_name]
+                    if (inherit_study_on_bulk or not _is_bulk) and _rg.get(field_name) is not None:
+                        return _rg[field_name]
+                    return None
+
+                def _reg_str(
+                    field_name: str,
+                    *,
+                    inherit_study_on_bulk: bool = True,
+                ) -> str:
+                    val = _reg_val(field_name, inherit_study_on_bulk=inherit_study_on_bulk)
+                    return str(val).strip() if val is not None else ""
 
                 def _fb(ax_name: str, val: str, _sc=scov, _pc=pcov) -> str:
                     if val != "unknown":
                         return val
-                    if _sc is not None and _sc.get(ax_name, "unknown") != "unknown":
-                        return _sc[ax_name]
-                    if _pc is not None and _pc.get(ax_name, "unknown") != "unknown":
-                        return _pc[ax_name]
+                    if _sc is not None and _sc.get(ax_name, "unknown") not in {"", "unknown"}:
+                        return str(_sc[ax_name])
+                    if _pc is not None and _pc.get(ax_name, "unknown") not in {"", "unknown"}:
+                        return str(_pc[ax_name])
                     return "unknown"
 
                 sch = _fb(
                     "ms_acquisition_scheme", normalize_ms_acquisition_scheme(acqs[i], qmeths[i])
                 )
+                paradigm = acquisition_scheme_to_paradigm(sch)
                 an_fam = _fb("ms_analyzer_family", normalize_ms_analyzer_family(insts[i]))
                 im_mode = _fb(
                     "ms_ion_mobility", normalize_ms_ion_mobility(ims[i], insts[i], acqs[i])
@@ -5816,25 +5790,17 @@ def _stream_quantitative_ms(
                     "ms_labeling_chemistry", normalize_ms_labeling_chemistry(raw_lbl, qmeths[i])
                 )
                 prep_p = _fb("ms_prep_protocol", normalize_ms_prep_protocol(preps[i], pool))
-                raw_smode = str(
-                    q_arm_ov.get("search_mode")
-                    or q_pool_ov.get("search_mode")
-                    or ("" if is_bulk else (q_reg.get("search_mode") or ""))
-                ).strip()
+                raw_smode = _reg_str("search_mode", inherit_study_on_bulk=False)
                 smode = _fb("ms_search_mode", normalize_ms_search_mode(raw_smode, ses[i], sch))
                 if (
                     not is_bulk
                     and not raw_smode
                     and pcov is not None
                     and pcov.get("ms_search_mode") == "direct_dia"
-                    and sch in (_DIA_ACQ_SCHEMES | {"mixed", "unknown"})
+                    and paradigm in {"dia", "mixed", "unknown"}
                 ):
                     smode = "direct_dia"
-                raw_rescore = str(
-                    q_arm_ov.get("rescoring_method")
-                    or q_pool_ov.get("rescoring_method")
-                    or ("" if is_bulk else (q_reg.get("rescoring_method") or ""))
-                ).strip()
+                raw_rescore = _reg_str("rescoring_method", inherit_study_on_bulk=False)
                 rescore = normalize_ms_rescoring_method(ses[i], "", raw_rescore)
                 # Preserve explicit arm/pool/study rescoring_method="none", while allowing an
                 # unannotated FragPipe/MSFragger arm (raw_rescore=="", inferred "none") to inherit
@@ -5846,17 +5812,43 @@ def _stream_quantitative_ms(
                         "unknown",
                         "none",
                     }:
-                        cur_res = scov["ms_rescoring_method"]
+                        cur_res = str(scov["ms_rescoring_method"])
                     elif pcov is not None and pcov.get("ms_rescoring_method", "unknown") not in {
                         "",
                         "unknown",
                         "none",
                     }:
-                        cur_res = pcov["ms_rescoring_method"]
+                        cur_res = str(pcov["ms_rescoring_method"])
                     if cur_res:
                         rescore = cur_res
                     elif rescore == "unknown":
                         rescore = _fb("ms_rescoring_method", rescore)
+                raw_qion = _reg_str("quant_ion_source", inherit_study_on_bulk=False)
+                qion = _fb(
+                    "ms_quant_ion_source",
+                    normalize_ms_quant_ion_source(raw_qion, quant_method=qmeths[i], labeling=lbl_c),
+                )
+                raw_wtier = _reg_str("dia_window_tier", inherit_study_on_bulk=False)
+                raw_wwidth = _reg_val("dia_window_width_th", inherit_study_on_bulk=False)
+                if raw_wwidth is None and not is_bulk and pcov is not None:
+                    raw_wwidth = pcov.get("ms_dia_window_width_th")
+                if not raw_wtier and not is_bulk and pcov is not None:
+                    raw_wtier = str(pcov.get("ms_dia_window_tier") or "")
+                win_tier, win_width = derive_ms_dia_window_tier(
+                    raw_wtier, raw_wwidth, scheme=sch, paradigm=paradigm
+                )
+                raw_lib_prov = _reg_str("library_provenance", inherit_study_on_bulk=False)
+                lib_prov = _fb(
+                    "ms_library_provenance",
+                    normalize_ms_library_provenance(
+                        raw_lib_prov, search_mode=smode, paradigm=paradigm
+                    ),
+                )
+                raw_bpf = _reg_str("binding_post_filter", inherit_study_on_bulk=False)
+                bpf = _fb(
+                    "ms_binding_post_filter",
+                    normalize_ms_binding_post_filter(raw_bpf),
+                )
                 mhc_cls = "" if is_bulk else (cat_cls or _normalize_mhc_class_str(mclss[i]))
                 sp_apc = _normalize_species_str(orgs[i] or msps[i])
                 sp_mhc = "" if is_bulk else _normalize_species_str(msps[i] or orgs[i])
@@ -5941,10 +5933,10 @@ def _stream_quantitative_ms(
                         or (str(matched_row["capture_clone"]) if matched_row is not None else "")
                     )
                 )
-                fdr_q = _normalize_ms_fdr_tier(
+                fdr_q = normalize_ms_fdr_tier(
                     fdrs[i] or (str(matched_row["fdr_tier"]) if matched_row is not None else "")
                 )
-                fdr_lvl_q = _normalize_ms_fdr_level(
+                fdr_lvl_q = normalize_ms_fdr_level(
                     str(matched_row["fdr_level"]) if matched_row is not None else ""
                 )
                 spec_ctx_q = (
@@ -6078,6 +6070,7 @@ def _stream_quantitative_ms(
                     perturbation_mode=pmodes[i],
                     ms_scope=ms_scope,
                     ms_acquisition_scheme=sch,
+                    ms_acquisition_paradigm=paradigm,
                     ms_analyzer_family=an_fam,
                     ms_ion_mobility=im_mode,
                     ms_fragmentation_mode=frag_m,
@@ -6089,6 +6082,11 @@ def _stream_quantitative_ms(
                     ms_search_mode=smode,
                     ms_rescoring_method=rescore,
                     ms_id_evidence=s_id_ev,
+                    ms_quant_ion_source=qion,
+                    ms_dia_window_tier=win_tier,
+                    ms_dia_window_width_th=win_width,
+                    ms_library_provenance=lib_prov,
+                    ms_binding_post_filter=bpf,
                     assay_preparation=(
                         "purified" if q_is_synth else ("lysate" if is_bulk else "cellular")
                     ),
@@ -6245,6 +6243,8 @@ def _stream_quantitative_ms(
                         quantity_kind=qkind_str,
                         stable_key=mids_rec[i] or srec_ids[i],
                         perturbation_mode=pmodes[i],
+                        ms_search_mode=str(sample_row["ms_search_mode"]),
+                        search_engine=ses[i],
                     )
                 )
 
@@ -9917,98 +9917,25 @@ def _build_v2_paired_comparisons(
             if prev_pair is None or _prefer_contrast_row(r, prev_pair[0]):
                 xpool_pairs_by_samps[sp_key][r.peptide] = (r, rb)
 
-        for (_sa_id, _sb_id), pep_pairs in sorted(xpool_pairs_by_samps.items()):
-            raw_deltas_xp: dict[str, float] = {}
-            for p, (ra, rb) in pep_pairs.items():
-                sa = ra.quantity_scale.lower()
-                is_log2 = "log2" in sa
-                is_log10 = (not is_log2) and ("log10" in sa)
-                if _is_contrast_unobserved(
-                    ra.value, status=ra.value_status, is_log_scale=(is_log2 or is_log10)
-                ):
-                    continue
-                if _is_contrast_unobserved(
-                    rb.value, status=rb.value_status, is_log_scale=(is_log2 or is_log10)
-                ):
-                    continue
-                r_val = _log2_ratio(ra.value, rb.value, is_log2=is_log2, is_log10=is_log10)
-                if r_val is not None:
-                    raw_deltas_xp[p] = r_val
-            med_xp = float(np.median(list(raw_deltas_xp.values()))) if raw_deltas_xp else 0.0
-            for p in sorted(pep_pairs):
-                ra, rb = pep_pairs[p]
-                if p in raw_deltas_xp:
-                    dval = raw_deltas_xp[p] - med_xp
-                    dunit = "median_centered_log2_delta"
-                    censor_status = "exact"
-                    target_fc = dval
-                else:
-                    dval = None
-                    dunit = "presence_delta"
-                    _, _, censor_status, raw_bound = _compute_contrast_censoring(
-                        ra.value,
-                        rb.value,
-                        lod_a=ra.lod_value,
-                        lod_b=rb.lod_value,
-                        status_a=ra.value_status,
-                        status_b=rb.value_status,
-                        quantity_scale=ra.quantity_scale,
-                        unit=ra.unit,
-                    )
-                    target_fc = (raw_bound - med_xp) if raw_bound is not None else None
-                cols["comparison_id"].append(next(cid_gen))
-                cols["comparison_type"].append("elution_or_compartment")
-                cols["sample_id_a"].append(ra.sample_id)
-                cols["sample_id_b"].append(rb.sample_id)
-                cols["obs_id_a"].append(ra.obs_id)
-                cols["obs_id_b"].append(rb.obs_id)
-                cols["peptide"].append(p)
-                cols["peptide_proforma"].append(ra.peptide_proforma)
-                cols["protein_group_id"].append("")
-                cols["quantity_kind"].append(ra.quantity_kind)
-                cols["mhc_ids"].append(ra.mhc_ids or rb.mhc_ids)
-                cols["perturbation_target"].append(
-                    f"cross_pool:{ra.measured_pool}_vs_{rb.measured_pool}"
-                )
-                cols["condition_a"].append(ra.condition_id)
-                cols["condition_b"].append(rb.condition_id)
-                cols["value_a"].append(ra.value)
-                cols["value_b"].append(rb.value)
-                cols["delta_value"].append(dval)
-                cols["delta_unit"].append(dunit)
-                cols["fc_censor_status"].append(censor_status)
-                cols["target_log2_fc"].append(target_fc)
-                cols["p_value"].append(None)
-                cols["q_value"].append(ra.q_value)
-
-        # Within-sample DIA-vs-DDA pairs across all 7 DIA schemes (#1850, #1852).
-        by_ps: dict[tuple[str, str, str], list[int]] = defaultdict(list)
-        for idx, r in enumerate(rows):
-            if r.sample_label:
-                by_ps[(r.measured_pool, r.sample_label, r.biological_replicate)].append(idx)
-        for (_pool, slbl, _brep), idxs in sorted(by_ps.items()):
-            dia_map: dict[str, int] = {}
-            dda_map: dict[str, int] = {}
-            for idx in idxs:
-                r = rows[idx]
-                sch = r.ms_acquisition_scheme
-                p = r.peptide
-                if not p:
-                    continue
-                if sch in _DIA_ACQ_SCHEMES and (
-                    p not in dia_map or _prefer_contrast_row(r, rows[dia_map[p]])
-                ):
-                    dia_map[p] = idx
-                elif sch in {"dda", "dda_pasef"} and (
-                    p not in dda_map or _prefer_contrast_row(r, rows[dda_map[p]])
-                ):
-                    dda_map[p] = idx
-            shared = sorted(set(dia_map) & set(dda_map))
-            if not shared:
-                continue
+        def _emit_protocol_contrast_pairs(
+            arm_a_map: Mapping[str, _QmsContrastRow],
+            arm_b_map: Mapping[str, _QmsContrastRow],
+            *,
+            comparison_type: str,
+            perturbation_target: str,
+            cond_a_fallback: str,
+            cond_b_fallback: str,
+            q_val_from_a: bool = False,
+            allow_presence_only_asymmetry: bool = False,
+            emitted_keys: set[tuple[str, int, int, str]] | None = None,
+        ) -> None:
+            """Emit median-centered quantitative or presence-only protocol pairs (#1852, #1881)."""
+            if not arm_a_map or not arm_b_map:
+                return
+            shared = sorted(set(arm_a_map) & set(arm_b_map))
             raw_deltas: dict[str, float] = {}
             for p in shared:
-                ra, rb = rows[dia_map[p]], rows[dda_map[p]]
+                ra, rb = arm_a_map[p], arm_b_map[p]
                 sa = ra.quantity_scale.lower()
                 is_log2 = "log2" in sa
                 is_log10 = (not is_log2) and ("log10" in sa)
@@ -10023,18 +9950,88 @@ def _build_v2_paired_comparisons(
                 r_val = _log2_ratio(ra.value, rb.value, is_log2=is_log2, is_log10=is_log10)
                 if r_val is not None:
                     raw_deltas[p] = r_val
+
+            has_any_numeric = bool(raw_deltas) or any(
+                (r.value is not None and math.isfinite(r.value))
+                for r in (*arm_a_map.values(), *arm_b_map.values())
+            )
+            if allow_presence_only_asymmetry and not has_any_numeric:
+                rep_a = next(iter(arm_a_map.values()))
+                rep_b = next(iter(arm_b_map.values()))
+                for p in sorted(set(arm_a_map) | set(arm_b_map)):
+                    ra = arm_a_map.get(p)
+                    rb = arm_b_map.get(p)
+                    sa_id = ra.sample_id if ra is not None else rep_a.sample_id
+                    sb_id = rb.sample_id if rb is not None else rep_b.sample_id
+                    ekey = (comparison_type, sa_id, sb_id, p)
+                    if emitted_keys is not None:
+                        if ekey in emitted_keys:
+                            continue
+                        emitted_keys.add(ekey)
+                    if ra is not None and rb is not None:
+                        dval_p: float | None = 0.0
+                        censor_p = "exact"
+                    elif ra is not None:
+                        dval_p = 1.0
+                        censor_p = "right_censored"
+                    else:
+                        dval_p = -1.0
+                        censor_p = "left_censored"
+                    ref = ra if ra is not None else rb
+                    assert ref is not None
+                    cols["comparison_id"].append(next(cid_gen))
+                    cols["comparison_type"].append(comparison_type)
+                    cols["sample_id_a"].append(sa_id)
+                    cols["sample_id_b"].append(sb_id)
+                    cols["obs_id_a"].append(ra.obs_id if ra is not None else None)
+                    cols["obs_id_b"].append(rb.obs_id if rb is not None else None)
+                    cols["peptide"].append(p)
+                    cols["peptide_proforma"].append(ref.peptide_proforma)
+                    cols["protein_group_id"].append("")
+                    cols["quantity_kind"].append(ref.quantity_kind)
+                    cols["mhc_ids"].append(
+                        (ra.mhc_ids if ra is not None else None)
+                        or (rb.mhc_ids if rb is not None else None)
+                        or []
+                    )
+                    cols["perturbation_target"].append(perturbation_target)
+                    cols["condition_a"].append(
+                        (ra.condition_id if ra is not None else rep_a.condition_id)
+                        or cond_a_fallback
+                    )
+                    cols["condition_b"].append(
+                        (rb.condition_id if rb is not None else rep_b.condition_id)
+                        or cond_b_fallback
+                    )
+                    cols["value_a"].append(None)
+                    cols["value_b"].append(None)
+                    cols["delta_value"].append(dval_p)
+                    cols["delta_unit"].append("presence_delta")
+                    cols["fc_censor_status"].append(censor_p)
+                    cols["target_log2_fc"].append(None)
+                    cols["p_value"].append(None)
+                    cols["q_value"].append(None)
+                return
+
+            if not shared:
+                return
             med = float(np.median(list(raw_deltas.values()))) if raw_deltas else 0.0
             for p in shared:
-                ra, rb = rows[dia_map[p]], rows[dda_map[p]]
+                ra, rb = arm_a_map[p], arm_b_map[p]
+                ekey = (comparison_type, ra.sample_id, rb.sample_id, p)
+                if emitted_keys is not None:
+                    if ekey in emitted_keys:
+                        continue
+                    emitted_keys.add(ekey)
                 if p in raw_deltas:
-                    dval = raw_deltas[p] - med
-                    dunit = "median_centered_log2_delta"
-                    censor_status = "exact"
-                    target_fc: float | None = dval
+                    dval_q: float | None = raw_deltas[p] - med
+                    dunit_q = "median_centered_log2_delta"
+                    censor_q = "exact"
+                    target_fc_q: float | None = dval_q
                 else:
-                    dval = None
-                    dunit = "presence_delta"
-                    _, _, censor_status, raw_bound = _compute_contrast_censoring(
+                    dval_q = None
+                    dunit_q = "presence_delta"
+                    _, _, censor_q, raw_bound = _compute_contrast_censoring(
                         ra.value,
                         rb.value,
                         lod_a=ra.lod_value,
@@ -10044,9 +10041,9 @@ def _build_v2_paired_comparisons(
                         quantity_scale=ra.quantity_scale,
                         unit=ra.unit,
                     )
-                    target_fc = (raw_bound - med) if raw_bound is not None else None
+                    target_fc_q = (raw_bound - med) if raw_bound is not None else None
                 cols["comparison_id"].append(next(cid_gen))
-                cols["comparison_type"].append("dia_vs_dda")
+                cols["comparison_type"].append(comparison_type)
                 cols["sample_id_a"].append(ra.sample_id)
                 cols["sample_id_b"].append(rb.sample_id)
                 cols["obs_id_a"].append(ra.obs_id)
@@ -10056,17 +10053,138 @@ def _build_v2_paired_comparisons(
                 cols["protein_group_id"].append("")
                 cols["quantity_kind"].append(ra.quantity_kind)
                 cols["mhc_ids"].append(ra.mhc_ids or rb.mhc_ids)
-                cols["perturbation_target"].append("acquisition_dia_vs_dda")
-                cols["condition_a"].append(ra.condition_id or f"{slbl}_dia")
-                cols["condition_b"].append(rb.condition_id or f"{slbl}_dda")
+                cols["perturbation_target"].append(perturbation_target)
+                cols["condition_a"].append(ra.condition_id or cond_a_fallback)
+                cols["condition_b"].append(rb.condition_id or cond_b_fallback)
                 cols["value_a"].append(ra.value)
                 cols["value_b"].append(rb.value)
-                cols["delta_value"].append(dval)
-                cols["delta_unit"].append(dunit)
-                cols["fc_censor_status"].append(censor_status)
-                cols["target_log2_fc"].append(target_fc)
+                cols["delta_value"].append(dval_q)
+                cols["delta_unit"].append(dunit_q)
+                cols["fc_censor_status"].append(censor_q)
+                cols["target_log2_fc"].append(target_fc_q)
                 cols["p_value"].append(None)
-                cols["q_value"].append(None)
+                cols["q_value"].append(ra.q_value if q_val_from_a else None)
+
+        emitted_protocol_keys: set[tuple[str, int, int, str]] = set()
+        for (_sa_id, _sb_id), pep_pairs in sorted(xpool_pairs_by_samps.items()):
+            arm_a_xp = {p: pair[0] for p, pair in pep_pairs.items()}
+            arm_b_xp = {p: pair[1] for p, pair in pep_pairs.items()}
+            first_a, first_b = next(iter(pep_pairs.values()))
+            _emit_protocol_contrast_pairs(
+                arm_a_xp,
+                arm_b_xp,
+                comparison_type="elution_or_compartment",
+                perturbation_target=f"cross_pool:{first_a.measured_pool}_vs_{first_b.measured_pool}",
+                cond_a_fallback=first_a.condition_id,
+                cond_b_fallback=first_b.condition_id,
+                q_val_from_a=True,
+                emitted_keys=emitted_protocol_keys,
+            )
+
+        # Paradigm-driven within-specimen DIA-vs-DDA pairs (#1850, #1852, #1881):
+        # 1) Primary match on shared (measured_pool, sample_label, biological_replicate)
+        # 2) Secondary match on explicit (measured_pool, contrast_group_id, biological_replicate,
+        #    perturbation_target) for cohorts whose DDA/DIA raw filenames differ (e.g. dia-PASEF
+        #    vs dda-PASEF on matched donor aliquots).
+        by_dia_dda_primary: dict[tuple[str, str, str], list[int]] = defaultdict(list)
+        by_dia_dda_cg: dict[tuple[str, str, str, str], list[int]] = defaultdict(list)
+        for idx, r in enumerate(rows):
+            if not r.peptide:
+                continue
+            par = acquisition_scheme_to_paradigm(r.ms_acquisition_scheme)
+            if par not in {"dia", "dda"}:
+                continue
+            if r.sample_label:
+                by_dia_dda_primary[
+                    (r.measured_pool, r.sample_label, r.biological_replicate)
+                ].append(idx)
+            if r.contrast_group_id:
+                by_dia_dda_cg[
+                    (
+                        r.measured_pool,
+                        r.contrast_group_id,
+                        r.biological_replicate,
+                        r.perturbation_target,
+                    )
+                ].append(idx)
+
+        def _pair_dia_vs_dda_group(
+            qms_rows: Sequence[_QmsContrastRow],
+            idxs: list[int],
+            label_hint: str,
+            emitted_keys: set[tuple[str, int, int, str]],
+        ) -> None:
+            dia_map: dict[str, _QmsContrastRow] = {}
+            dda_map: dict[str, _QmsContrastRow] = {}
+            for idx in idxs:
+                r = qms_rows[idx]
+                par = acquisition_scheme_to_paradigm(r.ms_acquisition_scheme)
+                p = r.peptide
+                if par == "dia" and (p not in dia_map or _prefer_contrast_row(r, dia_map[p])):
+                    dia_map[p] = r
+                elif par == "dda" and (p not in dda_map or _prefer_contrast_row(r, dda_map[p])):
+                    dda_map[p] = r
+            _emit_protocol_contrast_pairs(
+                dia_map,
+                dda_map,
+                comparison_type="dia_vs_dda",
+                perturbation_target="acquisition_dia_vs_dda",
+                cond_a_fallback=f"{label_hint}_dia",
+                cond_b_fallback=f"{label_hint}_dda",
+                emitted_keys=emitted_keys,
+            )
+
+        for (_pool, slbl, _brep), idxs in sorted(by_dia_dda_primary.items()):
+            _pair_dia_vs_dda_group(rows, idxs, slbl, emitted_protocol_keys)
+        for (_pool, cg_id, brep, _pert), idxs in sorted(by_dia_dda_cg.items()):
+            _pair_dia_vs_dda_group(
+                rows, idxs, f"{cg_id}_{brep}" if brep else cg_id, emitted_protocol_keys
+            )
+
+        # Within-specimen cross-DIA search-mode contrasts (#1881): compares library-free
+        # direct_dia, hybrid, and empirical spectral_library searches of the same DIA
+        # specimen/raw files (strictly within matching search_engine when multiple engines exist).
+        _dia_mode_rank = {"direct_dia": 0, "hybrid": 1, "spectral_library": 2}
+        by_dia_search_mode: dict[tuple[str, str, str, str, str], list[int]] = defaultdict(list)
+        for idx, r in enumerate(rows):
+            if not r.peptide:
+                continue
+            if acquisition_scheme_to_paradigm(r.ms_acquisition_scheme) != "dia":
+                continue
+            if r.ms_search_mode not in _dia_mode_rank:
+                continue
+            spec_key = r.contrast_group_id or r.sample_label
+            if not spec_key:
+                continue
+            eng_key = r.search_engine.strip().lower()
+            by_dia_search_mode[
+                (r.measured_pool, spec_key, r.biological_replicate, r.perturbation_target, eng_key)
+            ].append(idx)
+
+        for (_pool, spec_key, _brep, _pert, _eng), idxs in sorted(by_dia_search_mode.items()):
+            by_mode: dict[str, dict[str, _QmsContrastRow]] = defaultdict(dict)
+            for idx in idxs:
+                r = rows[idx]
+                m = r.ms_search_mode
+                p = r.peptide
+                if p not in by_mode[m] or _prefer_contrast_row(r, by_mode[m][p]):
+                    by_mode[m][p] = r
+            if len(by_mode) < 2:
+                continue
+            ordered_modes = sorted(by_mode, key=lambda m: _dia_mode_rank[m])
+            for mi in range(len(ordered_modes)):
+                for mj in range(mi + 1, len(ordered_modes)):
+                    mode_a, mode_b = ordered_modes[mi], ordered_modes[mj]
+                    _emit_protocol_contrast_pairs(
+                        by_mode[mode_a],
+                        by_mode[mode_b],
+                        comparison_type="dia_search_mode",
+                        perturbation_target=f"dia_search_mode:{mode_a}_vs_{mode_b}",
+                        cond_a_fallback=f"{spec_key}_{mode_a}",
+                        cond_b_fallback=f"{spec_key}_{mode_b}",
+                        allow_presence_only_asymmetry=True,
+                        emitted_keys=emitted_protocol_keys,
+                    )
 
     # 2. Processing assay paired contrasts (+/-HLA-DM, i20S/c20S, ERAP, TAPBPR, KIR).
     for ds_str, rows in sorted(pa_by_ds.items()):

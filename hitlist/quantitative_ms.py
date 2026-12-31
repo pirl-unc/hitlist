@@ -86,6 +86,12 @@ from .processing_assays import (
 from .processing_assays import (
     LOD_BASIS_VALUES as LOD_BASIS_VALUES,
 )
+from .release.ms_ontology import (
+    MS_BINDING_POST_FILTER_VALUES,
+    MS_DIA_WINDOW_TIER_VALUES,
+    MS_LIBRARY_PROVENANCE_VALUES,
+    MS_QUANT_ION_SOURCE_VALUES,
+)
 
 SCHEMA_VERSION: int = 7
 
@@ -437,6 +443,10 @@ def load_quantitative_ms_registry(path: str | Path | None = None) -> dict[str, d
             ("alkylation_state", set(ALKYLATION_STATE_VALUES)),
             ("fdr_tier", set(FDR_TIER_VALUES)),
             ("ion_mobility_mode", set(ION_MOBILITY_MODE_VALUES)),
+            ("quant_ion_source", set(MS_QUANT_ION_SOURCE_VALUES)),
+            ("dia_window_tier", set(MS_DIA_WINDOW_TIER_VALUES)),
+            ("library_provenance", set(MS_LIBRARY_PROVENANCE_VALUES)),
+            ("binding_post_filter", set(MS_BINDING_POST_FILTER_VALUES)),
         ):
             cov_val = str(entry.get(cov_field) or "").strip()
             if cov_val and cov_val not in cov_allowed:
@@ -444,6 +454,48 @@ def load_quantitative_ms_registry(path: str | Path | None = None) -> dict[str, d
                     f"Dataset {ds_id!r} declares unknown {cov_field} {cov_val!r}; "
                     f"expected one of {sorted(cov_allowed)}"
                 )
+        if entry.get("dia_window_width_th") is not None:
+            w = entry["dia_window_width_th"]
+            if (
+                isinstance(w, bool)
+                or not isinstance(w, (int, float))
+                or not math.isfinite(float(w))
+                or float(w) <= 0.0
+            ):
+                raise ValueError(
+                    f"Dataset {ds_id!r} dia_window_width_th={w!r} must be a positive float"
+                )
+        for ov_group_name in ("pool_overrides", "arm_metadata"):
+            ov_map = entry.get(ov_group_name)
+            if not isinstance(ov_map, dict):
+                continue
+            for ov_key, ov_entry in ov_map.items():
+                if not isinstance(ov_entry, dict):
+                    continue
+                for cov_field, cov_allowed in (
+                    ("quant_ion_source", set(MS_QUANT_ION_SOURCE_VALUES)),
+                    ("dia_window_tier", set(MS_DIA_WINDOW_TIER_VALUES)),
+                    ("library_provenance", set(MS_LIBRARY_PROVENANCE_VALUES)),
+                    ("binding_post_filter", set(MS_BINDING_POST_FILTER_VALUES)),
+                ):
+                    cov_val = str(ov_entry.get(cov_field) or "").strip()
+                    if cov_val and cov_val not in cov_allowed:
+                        raise ValueError(
+                            f"Dataset {ds_id!r} {ov_group_name}[{ov_key!r}] declares unknown "
+                            f"{cov_field} {cov_val!r}; expected one of {sorted(cov_allowed)}"
+                        )
+                if ov_entry.get("dia_window_width_th") is not None:
+                    w = ov_entry["dia_window_width_th"]
+                    if (
+                        isinstance(w, bool)
+                        or not isinstance(w, (int, float))
+                        or not math.isfinite(float(w))
+                        or float(w) <= 0.0
+                    ):
+                        raise ValueError(
+                            f"Dataset {ds_id!r} {ov_group_name}[{ov_key!r}] "
+                            f"dia_window_width_th={w!r} must be a positive float"
+                        )
         for bool_field in ("is_imputed", "is_match_between_runs"):
             if (
                 bool_field in entry
@@ -11471,6 +11523,14 @@ def parse_wahle_2023_imbas_diapasef(source_dir: str | Path) -> pd.DataFrame:
                                 "sample_label": run_clean,
                                 "condition_id": f"wahle_2023_{cond_tag}",
                                 "control_condition_id": "",
+                                "contrast_group_id": (
+                                    "wahle_2023_fig3_4_dia_vs_dda"
+                                    if (
+                                        zip_name == "Results_Figure3and4.zip"
+                                        and cond_tag.endswith("_dia")
+                                    )
+                                    else ""
+                                ),
                                 "biological_replicate": f"donor_{donor_id}" if donor_id else "",
                                 "technical_replicate": "",
                                 "run_id": run_clean,
@@ -11646,6 +11706,14 @@ def parse_wahle_2023_imbas_diapasef(source_dir: str | Path) -> pd.DataFrame:
                                 "sample_label": run_name,
                                 "condition_id": f"wahle_2023_{cond_tag}",
                                 "control_condition_id": "",
+                                "contrast_group_id": (
+                                    "wahle_2023_fig3_4_dia_vs_dda"
+                                    if (
+                                        zip_name == "Results_Figure3and4.zip"
+                                        and cond_tag.endswith("_dda")
+                                    )
+                                    else ""
+                                ),
                                 "biological_replicate": f"donor_{donor_id}" if donor_id else "",
                                 "technical_replicate": "",
                                 "run_id": run_name,
@@ -15106,7 +15174,7 @@ def parse_c1r_2023_dia_purcell(source_dir: str | Path) -> pd.DataFrame:
                         "sample_label": f"{cell_line} DIA {arm_slug} {eng} {rep_s}",
                         "condition_id": f"c1r2023_{arm_slug}_{eng_slug}",
                         "control_condition_id": "",
-                        "contrast_group_id": "",
+                        "contrast_group_id": f"c1r2023_{arm_slug.split('_', 1)[0]}_dia_search_mode",
                         "biological_replicate": rep_s,
                         "technical_replicate": "",
                         "run_id": f"{arm_slug}_{eng_slug}_{rep_s}",

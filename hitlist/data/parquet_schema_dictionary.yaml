@@ -87,6 +87,21 @@ boundaries:
       (protein_abundance, protein_log2_intensity, protein_ppm — includes
       degradation/half-life; missing NaN != 0.0) are strictly distinct biophysical
       quantities and must never be conflated.
+  ms_protocol_ontology_1881:
+    issue: "#1881"
+    summary: >-
+      Single-source-of-truth frozen MS protocol ontology on samples.parquet
+      (SCHEMA_VERSION = 13, hitlist/release/ms_ontology.py). Separates exact
+      ms_acquisition_scheme from deterministic ms_acquisition_paradigm
+      (dda | dia | targeted | mixed | unknown), quantification ion source
+      (ms_quant_ion_source: ms1_precursor | ms2_fragment | ms1_ms2_combined |
+      unknown), DIA precursor isolation selectivity (ms_dia_window_tier and
+      numeric ms_dia_window_width_th), spectral library provenance
+      (ms_library_provenance), and post-search MHC binding filtering
+      (ms_binding_post_filter, distinct from allele attribution
+      has_predicted_restriction). Non-MS samples must carry empty strings (and
+      NULL width); primary MS samples (ms_scope != '') must carry non-empty
+      frozen enum values.
 
 fields:
   measurement_value:
@@ -1379,6 +1394,75 @@ fields:
       - irt
       - retention_time_min
 
+  ms_acquisition_paradigm:
+    arrow_type: string
+    nullable: false
+    missingness: "Deterministic coarse MS acquisition paradigm (dda, dia, targeted, mixed, unknown) derived from ms_acquisition_scheme via acquisition_scheme_to_paradigm(); empty string '' on non-MS samples (SCHEMA_VERSION = 13, #1881)."
+    key_scope: sample
+    raw_views: [samples.parquet]
+    exported_views: [samples.parquet]
+    read_aliases: []
+    distinct_from:
+      - ms_acquisition_scheme
+
+  ms_quant_ion_source:
+    arrow_type: string
+    nullable: false
+    missingness: "Quantification ion source (ms1_precursor, ms2_fragment, ms1_ms2_combined, unknown) separating MS1 precursor vs. MS2 fragment quantitation independently of identification mode; empty string '' on non-MS samples (SCHEMA_VERSION = 13, #1881)."
+    key_scope: sample
+    raw_views: [samples.parquet]
+    exported_views: [samples.parquet]
+    read_aliases: []
+    distinct_from:
+      - ms_id_evidence
+      - quant_evidence_type
+
+  ms_dia_window_tier:
+    arrow_type: string
+    nullable: false
+    missingness: "Categorical DIA precursor isolation window selectivity tier (narrow_le_4th, medium_5_15th, wide_gt_15th, variable, not_applicable, unknown); strictly 'not_applicable' on dda/targeted MS samples and '' on non-MS samples (SCHEMA_VERSION = 13, #1881)."
+    key_scope: sample
+    raw_views: [samples.parquet]
+    exported_views: [samples.parquet]
+    read_aliases: []
+    distinct_from:
+      - ms_dia_window_width_th
+      - ms_acquisition_scheme
+
+  ms_dia_window_width_th:
+    arrow_type: float32
+    nullable: true
+    missingness: "Nominal fixed DIA precursor isolation window width in Th (positive finite float > 0, e.g. 2.0 or 3.0 Th on Orbitrap Astral nDIA); null on variable-window DIA, DDA, targeted, uncurated, or non-MS samples (SCHEMA_VERSION = 13, #1881)."
+    key_scope: sample
+    raw_views: [samples.parquet]
+    exported_views: [samples.parquet]
+    read_aliases: []
+    distinct_from:
+      - ms_dia_window_tier
+
+  ms_library_provenance:
+    arrow_type: string
+    nullable: false
+    missingness: "Spectral library provenance (not_applicable, in_silico_predicted, same_study_ip_dda, same_study_mae_dda, pan_allele_public_dda, hybrid_dda_insilico, unknown); empty string '' on non-MS samples (SCHEMA_VERSION = 13, #1881)."
+    key_scope: sample
+    raw_views: [samples.parquet]
+    exported_views: [samples.parquet]
+    read_aliases: []
+    distinct_from:
+      - ms_search_mode
+
+  ms_binding_post_filter:
+    arrow_type: string
+    nullable: false
+    missingness: "Post-search MHC binding/motif prediction filter applied to MS peptide hits (none, netmhcpan, mixmhcpred, gibbscluster, other_predictor, unknown); strictly distinct from allele attribution flag has_predicted_restriction; empty string '' on non-MS samples (SCHEMA_VERSION = 13, #1881)."
+    key_scope: sample
+    raw_views: [samples.parquet]
+    exported_views: [samples.parquet]
+    read_aliases: []
+    distinct_from:
+      - has_predicted_restriction
+      - is_predicted_restriction
+
 distinct_role_rules:
   - rule_id: quantitative_ms_sample_id_vs_fk
     fields: [sample_id, ms_sample_id]
@@ -1429,3 +1513,13 @@ distinct_role_rules:
       protein production driving MHC-I supply, and protein_abundance is reserved
       strictly for steady-state MS proteomics (which folds in protein half-life
       and degradation; missing NaN != 0.0).
+  - rule_id: ms_protocol_orthogonal_axes_1881
+    fields: [ms_acquisition_paradigm, ms_quant_ion_source, ms_dia_window_tier, ms_dia_window_width_th, ms_library_provenance, ms_binding_post_filter]
+    rationale: >-
+      Orthogonal MS protocol axes (#1881, SCHEMA_VERSION = 13): quantification
+      ion source (MS1 precursor vs. MS2 fragment) is distinct from MS
+      identification evidence; DIA isolation window width/tier is distinct from
+      acquisition scheme and analyzer family; spectral library provenance is
+      distinct from search mode; and post-search MHC binding filtering
+      (ms_binding_post_filter) is strictly distinct from allele attribution
+      (has_predicted_restriction).

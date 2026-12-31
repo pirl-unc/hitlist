@@ -68,6 +68,58 @@ from .conditions import CONDITION_FIELDS, validate_condition_sources, validate_s
 
 # ``UniqueKeyLoader`` was born here and is re-exported under its original name.
 from .curation_yaml import UniqueKeyLoader, load_curation_yaml  # noqa: F401
+from .release.ms_ontology import (
+    CURATION_ALKYLATION_STATE_VALUES as ALKYLATION_STATE_VALUES,
+)
+from .release.ms_ontology import (
+    CURATION_ALKYLATION_TIMING_VALUES as ALKYLATION_TIMING_VALUES,
+)
+from .release.ms_ontology import (
+    CURATION_FDR_LEVEL_VALUES as FDR_LEVEL_VALUES,
+)
+from .release.ms_ontology import (
+    CURATION_FDR_TIER_VALUES as FDR_TIER_VALUES,  # noqa: F401
+)
+from .release.ms_ontology import (
+    CURATION_INSTRUMENT_FAMILY_VALUES as INSTRUMENT_FAMILY_VALUES,  # noqa: F401
+)
+from .release.ms_ontology import (
+    CURATION_ION_MOBILITY_MODE_VALUES as ION_MOBILITY_MODE_VALUES,
+)
+from .release.ms_ontology import (
+    CURATION_PREP_PROTOCOL_VALUES as PREP_PROTOCOL_VALUES,
+)
+from .release.ms_ontology import (
+    CURATION_REDUCTION_REAGENT_VALUES as REDUCTION_REAGENT_VALUES,
+)
+from .release.ms_ontology import (
+    CURATION_RESCORING_METHOD_VALUES as RESCORING_METHOD_VALUES,
+)
+from .release.ms_ontology import (
+    CURATION_SEARCH_ENGINE_FAMILY_VALUES as SEARCH_ENGINE_FAMILY_VALUES,  # noqa: F401
+)
+from .release.ms_ontology import (
+    CURATION_SEARCH_MODE_VALUES as SEARCH_MODE_VALUES,
+)
+from .release.ms_ontology import (
+    MS_BINDING_POST_FILTER_VALUES,
+    MS_DIA_WINDOW_TIER_VALUES,
+    MS_LIBRARY_PROVENANCE_VALUES,
+    MS_QUANT_ION_SOURCE_VALUES,
+    serialize_search_modifications,
+)
+from .release.ms_ontology import (
+    classify_alkylation_state as classify_alkylation_state,
+)
+from .release.ms_ontology import (
+    classify_instrument_family as classify_instrument_family,
+)
+from .release.ms_ontology import (
+    classify_ion_mobility_mode as classify_ion_mobility_mode,
+)
+from .release.ms_ontology import (
+    classify_search_engine_family as classify_search_engine_family,
+)
 
 #: How strongly a row establishes its named MHC restriction. This is
 #: deliberately orthogonal to ``mhc_allele_provenance``, which records where
@@ -364,129 +416,12 @@ MS1_RESOLUTION_TIER_VALUES: tuple[str, ...] = (
     "unknown",
 )
 
-#: Curated MS elution / sample-preparation protocols (#1037, #1848).
-PREP_PROTOCOL_VALUES: tuple[str, ...] = (
-    "acid_elution_ip",
-    "acid_elution_ip_brp_fractionated",
-    "acid_elution_ip_scx_fractionated",
-    "sequential_ip",
-    "low_input_micro_ip",
-    "secreted_mhc_ip",
-    "mild_acid_surface",
-    "enzymatic_digest",
-    "synthetic_assay",
-    "unknown",
-)
-
-#: Curated peptide-identification search modes (#1037, #1848).
-SEARCH_MODE_VALUES: tuple[str, ...] = (
-    "database_search",
-    "de_novo",
-    "hybrid",
-    "spectral_library",
-    "direct_dia",
-    "targeted",
-    "unknown",
-)
-
-#: Curated PSM/peptide rescoring engines (#1848).
-RESCORING_METHOD_VALUES: tuple[str, ...] = (
-    "none",
-    "percolator",
-    "mokapot",
-    "prosit",
-    "ms2rescore",
-    "tims2rescore",
-    "oktoberfest",
-    "msbooster",
-    "inspire",
-    "inferys",
-    "iprophet",
-    "unknown",
-)
-
 #: Curated search-database scope tokens (#40, #41, #42, #1041).
 SEARCH_DATABASE_SCOPE_VALUES: tuple[str, ...] = (
     "canonical_reference",
     "somatic_variant_db",
     "noncanonical_orf_db",
     "spliced_db",
-)
-
-#: Structured study/sample FDR tiers derived from numeric FDR bounds (#1063).
-FDR_TIER_VALUES: tuple[str, ...] = (
-    "strict_le_1pct",
-    "moderate_le_5pct",
-    "loose_gt_5pct",
-    "unknown",
-)
-
-#: FDR estimation level vocabulary (#1063).
-FDR_LEVEL_VALUES: tuple[str, ...] = (
-    "psm",
-    "peptide",
-    "protein",
-    "mixed",
-    "unknown",
-)
-
-#: Normalized cysteine alkylation chemistry states (#1063).
-ALKYLATION_STATE_VALUES: tuple[str, ...] = (
-    "alkylated",
-    "open_cysteinylation",
-    "unalkylated",
-    "mixed",
-    "unknown",
-)
-
-#: Normalized post-elution disulfide reduction reagents (#1792).
-REDUCTION_REAGENT_VALUES: tuple[str, ...] = (
-    "tcep",
-    "dtt",
-    "none",
-    "unknown",
-)
-
-#: Normalized alkylation timing relative to MHC peptide elution (#1792).
-ALKYLATION_TIMING_VALUES: tuple[str, ...] = (
-    "post_elution",
-    "lysis_only",
-    "none",
-    "unknown",
-)
-
-#: Normalized mass spectrometer instrument families (#1063, #1848).
-INSTRUMENT_FAMILY_VALUES: tuple[str, ...] = (
-    "orbitrap",
-    "orbitrap_astral",
-    "timstof",
-    "zenotof",
-    "tof",
-    "fticr",
-    "ion_trap",
-    "qqq",
-    "maldi",
-    "mixed",
-    "other",
-    "unknown",
-)
-
-#: Normalized proteomics search-engine families (#1063).
-SEARCH_ENGINE_FAMILY_VALUES: tuple[str, ...] = (
-    "maxquant",
-    "peaks",
-    "msfragger_fragpipe",
-    "sequest_pd",
-    "mascot",
-    "comet_percolator",
-    "diann_spectronaut",
-    "byonic",
-    "spectrum_mill",
-    "proteinpilot",
-    "xtandem",
-    "mixed",
-    "other",
-    "unknown",
 )
 
 #: Per-observation MS confidence tiers populated from primary search outputs (#1063).
@@ -504,17 +439,7 @@ MS_ID_EVIDENCE_VALUES: tuple[str, ...] = (
     "unreported",
 )
 
-#: Controlled ion mobility acquisition modes (#1272).
-ION_MOBILITY_MODE_VALUES: tuple[str, ...] = (
-    "none",
-    "TIMS",
-    "FAIMS",
-    "TWIMS",
-    "DTIMS",
-    "unknown",
-)
-
-#: Allowed keys for entries in ``hitlist/data/ms_acquisition.yaml`` (#1041, #1063, #1272).
+#: Allowed keys for entries in ``hitlist/data/ms_acquisition.yaml`` (#1041, #1063, #1272, #1881).
 MS_ACQUISITION_FIELDS: frozenset[str] = frozenset(
     {
         "instrument",
@@ -535,6 +460,11 @@ MS_ACQUISITION_FIELDS: frozenset[str] = frozenset(
         "alkylation_timing",
         "fdr",
         "fdr_level",
+        "quant_ion_source",
+        "dia_window_tier",
+        "dia_window_width_th",
+        "library_provenance",
+        "binding_post_filter",
         "proteomics_accessions",
         "search_database_scope",
         "genomics_accessions",
@@ -617,19 +547,6 @@ def classify_ms1_resolution_tier(
     if any(tok in text for tok in _LOW_RES_INSTRUMENT_TOKENS):
         return "low_res"
     return "unknown"
-
-
-def serialize_search_modifications(raw: object) -> str:
-    """Serialize curated ``search_modifications`` (list or string) as a ``;``-joined string (#1037)."""
-    if raw is None:
-        return ""
-    if isinstance(raw, str):
-        parts = [p.strip() for p in raw.split(";") if p.strip()]
-        return ";".join(dict.fromkeys(parts))
-    if isinstance(raw, (list, tuple, set)):
-        parts = [str(p).strip() for p in raw if p is not None and str(p).strip()]
-        return ";".join(dict.fromkeys(parts))
-    raise ValueError(f"search_modifications must be a list or string, got {type(raw).__name__}")
 
 
 _FDR_PCT_RE = re.compile(r"(?<!\d)(\d+(?:\.\d+)?)\s*%")
@@ -718,216 +635,6 @@ def parse_fdr_metadata(
     return fdr_min, fdr_max, tier, level
 
 
-_ALKYLATION_TOKENS: tuple[str, ...] = (
-    "c:carbamidomethyl",
-    "c_cam",
-    "carbamidomethyl",
-    "iodoacetamide",
-    "chloroacetamide",
-    "propionamide",
-    "methylthio",
-)
-_CYSTEINYLATION_TOKENS: tuple[str, ...] = (
-    "c:cysteinylation",
-    "cystl:c",
-    "cysteinyl",
-)
-
-
-def classify_alkylation_state(
-    search_modifications: object,
-    *,
-    explicit_state: str | None = None,
-) -> str:
-    """Normalize cysteine alkylation chemistry from ``search_modifications`` (#1063).
-
-    Never fabricates ``"unalkylated"`` merely from the absence of a cysteine
-    token in ``search_modifications``; returns ``"unknown"`` unless alkylation,
-    cysteinylation, or an explicit ``alkylation_state`` is declared.
-    """
-    if explicit_state is not None:
-        state = str(explicit_state).strip().lower()
-        if state and state != "unknown":
-            if state not in ALKYLATION_STATE_VALUES:
-                raise ValueError(
-                    f"Invalid alkylation_state {state!r}; expected one of {ALKYLATION_STATE_VALUES}"
-                )
-            return state
-    serialized = serialize_search_modifications(search_modifications)
-    if not serialized:
-        return "unknown"
-    lowered = serialized.lower()
-    has_alk = any(tok in lowered for tok in _ALKYLATION_TOKENS)
-    has_cystl = any(tok in lowered for tok in _CYSTEINYLATION_TOKENS)
-    if has_alk and has_cystl:
-        return "mixed"
-    if has_alk:
-        return "alkylated"
-    if has_cystl:
-        return "open_cysteinylation"
-    return "unknown"
-
-
-def classify_ion_mobility_mode(
-    instrument: str | None,
-    acquisition_mode: str | None = "",
-    *,
-    explicit_mode: str | None = None,
-    faims_cv_voltages: str | None = "",
-) -> str:
-    """Classify ion-mobility acquisition mode into :data:`ION_MOBILITY_MODE_VALUES` (#1272)."""
-    if explicit_mode is not None:
-        raw = str(explicit_mode).strip()
-        if raw and raw.lower() != "unknown":
-            for allowed in ION_MOBILITY_MODE_VALUES:
-                if raw.lower() == allowed.lower():
-                    return allowed
-            raise ValueError(
-                f"Invalid ion_mobility_mode {raw!r}; expected one of {ION_MOBILITY_MODE_VALUES}"
-            )
-    if str(faims_cv_voltages or "").strip():
-        return "FAIMS"
-    inst = str(instrument or "").strip().lower()
-    acq = str(acquisition_mode or "").strip().lower()
-    if "faims" in inst or "faims" in acq:
-        return "FAIMS"
-    if "pasef" in acq or "timstof" in inst:
-        return "TIMS"
-    if "synapt" in inst or "twims" in inst or "twims" in acq:
-        return "TWIMS"
-    if "dtims" in inst or "dtims" in acq or "6560" in inst:
-        return "DTIMS"
-    return "unknown"
-
-
-_INSTRUMENT_PART_SPLIT_RE = re.compile(r"\s*;\s*|\s*,\s*|\s+/\s+")
-
-
-def classify_instrument_family(instrument: str | None) -> str:
-    """Classify a raw ``instrument`` string into a controlled instrument family (#1063, #1406).
-
-    Handles multi-platform strings separated by ``;``, ``,``, or whitespace-padded
-    `` / `` (without splitting single-instrument compound labels like
-    ``MALDI-TOF/TOF``), keeps triple-quadrupole analyzers (``TSQ``, ``Altis``,
-    ``Quantiva``, ``Endura``, ``Xevo TQ``) in ``"qqq"`` rather than ``"ion_trap"``,
-    and never assumes Orbitrap from a bare ``LTQ`` label.
-    """
-    text = "" if instrument is None else str(instrument).strip()
-    if not text:
-        return "unknown"
-    families: set[str] = set()
-    for part in _INSTRUMENT_PART_SPLIT_RE.split(text):
-        p = part.strip().lower()
-        if not p:
-            continue
-        if "timstof" in p or "tims tof" in p:
-            families.add("timstof")
-        elif "astral" in p:
-            families.add("orbitrap_astral")
-        elif "zenotof" in p or "zeno tof" in p:
-            families.add("zenotof")
-        elif any(
-            t in p
-            for t in (
-                "orbitrap",
-                "q exactive",
-                "q-exactive",
-                "qe ",
-                "qe+",
-                "exploris",
-                "fusion",
-                "lumos",
-                "eclipse",
-            )
-        ):
-            families.add("orbitrap")
-        elif any(t in p for t in ("ft-icr", "fticr", "ftms", "ltq-ft", "ltq ft")):
-            families.add("fticr")
-        elif "maldi" in p:
-            families.add("maldi")
-        elif any(
-            t in p
-            for t in (
-                "tsq",
-                "triple quad",
-                "triple-quad",
-                "altis",
-                "quantiva",
-                "endura",
-                "xevo tq",
-                "qqq",
-            )
-        ):
-            families.add("qqq")
-        elif any(
-            t in p
-            for t in (
-                "q-tof",
-                "qtof",
-                "qstar",
-                "tripletof",
-                "triple tof",
-                "synapt",
-                "impact",
-                "maxis",
-                "xevo",
-                "sciex",
-                "tof",
-            )
-        ):
-            families.add("tof")
-        elif any(t in p for t in ("ltq", "lcq", "ion trap", "ion-trap", "qtrap", "quadrupole")):
-            families.add("ion_trap")
-        else:
-            families.add("other")
-    if not families:
-        return "unknown"
-    if len(families) == 1:
-        return next(iter(families))
-    return "mixed"
-
-
-def classify_search_engine_family(search_engine: str | None) -> str:
-    """Classify a raw ``search_engine`` string into a controlled search-engine family (#1063)."""
-    text = "" if search_engine is None else str(search_engine).strip()
-    if not text:
-        return "unknown"
-    families: set[str] = set()
-    for part in text.split(";"):
-        p = part.strip().lower()
-        if not p:
-            continue
-        if "maxquant" in p or "andromeda" in p:
-            families.add("maxquant")
-        elif "peaks" in p:
-            families.add("peaks")
-        elif "msfragger" in p or "fragpipe" in p or "philosopher" in p:
-            families.add("msfragger_fragpipe")
-        elif "sequest" in p or "proteome discoverer" in p:
-            families.add("sequest_pd")
-        elif "mascot" in p:
-            families.add("mascot")
-        elif "comet" in p or "percolator" in p:
-            families.add("comet_percolator")
-        elif "dia-nn" in p or "diann" in p or "spectronaut" in p:
-            families.add("diann_spectronaut")
-        elif "byonic" in p:
-            families.add("byonic")
-        elif "spectrum mill" in p:
-            families.add("spectrum_mill")
-        elif "proteinpilot" in p:
-            families.add("proteinpilot")
-        elif "tandem" in p:
-            families.add("xtandem")
-        else:
-            families.add("other")
-    if not families:
-        return "unknown"
-    if len(families) == 1:
-        return next(iter(families))
-    return "mixed"
-
-
 def normalize_ms_confidence_tier(raw: object) -> str:
     """Validate/normalize a per-observation MS confidence tier (#1063)."""
     if raw is None:
@@ -983,11 +690,26 @@ def _validate_ms_acquisition_entry(label: str, entry: dict) -> dict:
         ("reduction_reagent", REDUCTION_REAGENT_VALUES),
         ("alkylation_timing", ALKYLATION_TIMING_VALUES),
         ("ion_mobility_mode", ION_MOBILITY_MODE_VALUES),
+        ("quant_ion_source", MS_QUANT_ION_SOURCE_VALUES),
+        ("dia_window_tier", MS_DIA_WINDOW_TIER_VALUES),
+        ("library_provenance", MS_LIBRARY_PROVENANCE_VALUES),
+        ("binding_post_filter", MS_BINDING_POST_FILTER_VALUES),
     ):
         val = entry.get(field_name)
         if val is not None and val not in allowed:
             raise ValueError(
                 f"ms_acquisition.yaml {label}: {field_name}={val!r} is invalid; expected {allowed}"
+            )
+    if entry.get("dia_window_width_th") is not None:
+        w = entry["dia_window_width_th"]
+        if (
+            isinstance(w, bool)
+            or not isinstance(w, (int, float))
+            or not np.isfinite(float(w))
+            or float(w) <= 0.0
+        ):
+            raise ValueError(
+                f"ms_acquisition.yaml {label}: dia_window_width_th={w!r} must be a positive float"
             )
     if entry.get("search_modifications") is not None:
         serialize_search_modifications(entry.get("search_modifications"))

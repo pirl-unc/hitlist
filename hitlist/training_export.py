@@ -63,14 +63,27 @@ from ._contrast_matching import control_pairs, unique_members
 from ._substrate_index import SubstrateIndex
 from .bundle_tables import parse_allele_set
 from .curation import (
-    classify_alkylation_state,
-    classify_instrument_family,
-    classify_ion_mobility_mode,
-    classify_search_engine_family,
     normalize_mhc_class_token,
     normalize_species,
 )
 from .curation_yaml import load_curation_yaml
+from .release.ms_ontology import (
+    DIA_ACQUISITION_SCHEMES as _DIA_ACQ_SCHEMES,  # noqa: F401
+)
+from .release.ms_ontology import (
+    MS_TEN_AXIS_COLUMNS,
+    acquisition_scheme_to_paradigm,
+    normalize_ms_acquisition_scheme,
+    normalize_ms_alkylation_state,
+    normalize_ms_analyzer_family,
+    normalize_ms_fragmentation_mode,
+    normalize_ms_id_evidence,
+    normalize_ms_ion_mobility,
+    normalize_ms_labeling_chemistry,
+    normalize_ms_prep_protocol,
+    normalize_ms_rescoring_method,
+    normalize_ms_search_mode,
+)
 from .schema_conventions import coerce_nullable_boolean_series
 
 # pyarrow.compute exports C++ kernels dynamically at runtime, which type checkers
@@ -123,19 +136,6 @@ MHC_RESOLUTION_STATUS_VALUES: frozenset[str] = frozenset(
 )
 
 SPLIT_VALUES: frozenset[str] = frozenset({"train", "validation", "test"})
-
-MS_TEN_AXIS_COLUMNS: tuple[str, ...] = (
-    "ms_acquisition_scheme",
-    "ms_analyzer_family",
-    "ms_ion_mobility",
-    "ms_fragmentation_mode",
-    "ms_alkylation_state",
-    "ms_labeling_chemistry",
-    "ms_prep_protocol",
-    "ms_search_mode",
-    "ms_rescoring_method",
-    "ms_id_evidence",
-)
 
 MHC_CATALOG_SCHEMA: pa.Schema = pa.schema(
     [
@@ -434,18 +434,6 @@ def _clean_str(val: object) -> str:
     return s
 
 
-def _clean_enum_str(val: object) -> str:
-    """Clean a categorical string while preserving explicit ``"none"`` enum values (#1851)."""
-    if val is None or val is pd.NA:
-        return ""
-    if isinstance(val, float) and math.isnan(val):
-        return ""
-    s = str(val).strip()
-    if s.lower() in {"nan", "<na>", "null"}:
-        return ""
-    return s
-
-
 _PMID_INT_RE = re.compile(r"^[0-9]+$")
 _PMID_INT_FLOAT_RE = re.compile(r"^[0-9]+\.0+$")
 _MAX_EXACT_FLOAT_INT: int = 1 << 53
@@ -557,392 +545,6 @@ def _normalize_species_clean(raw: object) -> str:
         return ""
     norm = normalize_species(text)
     return norm if norm else text
-
-
-# ── 10-axis MS protocol normalizers ────────────────────────────────────────
-
-
-_DIA_ACQ_SCHEMES: frozenset[str] = frozenset(
-    {
-        "dia",
-        "dia_pasef",
-        "narrow_window_dia",
-        "synchro_pasef",
-        "slice_pasef",
-        "gpf_dia",
-        "plexdia",
-    }
-)
-
-
-def _classify_single_acq_token(token: str) -> str:
-    s = token.strip().lower()
-    if not s or s == "unknown":
-        return ""
-    if "synchro-pasef" in s or "synchro_pasef" in s or "synchropasef" in s:
-        return "synchro_pasef"
-    if "slice-pasef" in s or "slice_pasef" in s or "slicepasef" in s:
-        return "slice_pasef"
-    if "dia-pasef" in s or "dia_pasef" in s or "diapasef" in s:
-        return "dia_pasef"
-    if "dda-pasef" in s or "dda_pasef" in s or "ddapasef" in s:
-        return "dda_pasef"
-    if "plexdia" in s or "plex-dia" in s or "plex_dia" in s:
-        return "plexdia"
-    if (
-        "narrow-window dia" in s
-        or "narrow_window_dia" in s
-        or "narrow window dia" in s
-        or re.search(r"\bndia\b", s)
-    ):
-        return "narrow_window_dia"
-    if "gpf-dia" in s or "gpf_dia" in s or "gas-phase fractionation dia" in s:
-        return "gpf_dia"
-    if "boxcar" in s:
-        return "boxcar"
-    if "surequant" in s:
-        return "surequant"
-    if "tomahaq" in s:
-        return "tomahaq"
-    if "mrmhr" in s or "mrm-hr" in s or "mrm_hr" in s or re.search(r"\bprm\b", s):
-        return "prm"
-    if re.search(r"\b(?:mrm|srm)\b", s):
-        return "mrm"
-    has_dia = bool(re.search(r"\bdia\b", s)) or "swath" in s or "data-independent" in s
-    has_dda = bool(re.search(r"\bdda\b", s)) or "data-dependent" in s
-    if has_dia and has_dda:
-        return "mixed"
-    if has_dia:
-        return "dia"
-    if has_dda:
-        return "dda"
-    return ""
-
-
-def normalize_ms_acquisition_scheme(raw_acq: object, quant_method: object = "") -> str:
-    """Normalize MS acquisition scheme, always preferring explicit *raw_acq* over *quant_method*."""
-    s = _clean_str(raw_acq).lower()
-    if s and s != "unknown":
-        schemes: set[str] = set()
-        for part in re.split(r"[;,]+", s):
-            tok = _classify_single_acq_token(part)
-            if tok:
-                schemes.add(tok)
-        if len(schemes) == 1:
-            return next(iter(schemes))
-        if len(schemes) > 1:
-            return "mixed"
-
-    qm = _clean_str(quant_method).lower()
-    if not qm or qm == "unknown":
-        return "unknown"
-    if "synchro_pasef" in qm or "synchro-pasef" in qm or "synchropasef" in qm:
-        return "synchro_pasef"
-    if "slice_pasef" in qm or "slice-pasef" in qm or "slicepasef" in qm:
-        return "slice_pasef"
-    if "dia_pasef" in qm or "dia-pasef" in qm or "diapasef" in qm:
-        return "dia_pasef"
-    if "dda_pasef" in qm or "dda-pasef" in qm or "ddapasef" in qm:
-        return "dda_pasef"
-    if "plexdia" in qm or "plex_dia" in qm or "plex-dia" in qm:
-        return "plexdia"
-    if "narrow_window_dia" in qm or "ndia" in qm:
-        return "narrow_window_dia"
-    if "gpf_dia" in qm or "gpf-dia" in qm:
-        return "gpf_dia"
-    if "boxcar" in qm:
-        return "boxcar"
-    if "surequant" in qm:
-        return "surequant"
-    if "tomahaq" in qm:
-        return "tomahaq"
-    if "mrmhr" in qm or "prm" in qm:
-        return "prm"
-    if "mrm" in qm or "srm" in qm:
-        return "mrm"
-    has_dia_q = "dia_" in qm or "_dia" in qm or "swath" in qm
-    has_dda_q = "dda_" in qm or "_dda" in qm
-    if has_dia_q and has_dda_q:
-        return "mixed"
-    if has_dia_q:
-        return "dia"
-    if has_dda_q:
-        return "dda"
-    return "unknown"
-
-
-def normalize_ms_analyzer_family(instrument: object, instrument_family: object = "") -> str:
-    inst = _clean_str(instrument)
-    if inst:
-        classified = classify_instrument_family(inst)
-        if classified != "unknown":
-            return classified
-    fam = _clean_str(instrument_family).lower()
-    if fam and fam != "unknown":
-        return fam
-    return "unknown"
-
-
-def normalize_ms_ion_mobility(raw_im: object, instrument: object = "", acq: object = "") -> str:
-    im = _clean_enum_str(raw_im)
-    if im and im.lower() != "unknown":
-        low = im.lower()
-        if "dtims" in low:
-            return "dtims"
-        if "twims" in low:
-            return "twims"
-        if "faims" in low:
-            return "faims"
-        if "tims" in low:
-            return "tims"
-        if low in {"none", "no", "absent"}:
-            return "none"
-    classified = classify_ion_mobility_mode(_clean_str(instrument), _clean_str(acq)).lower()
-    if classified in {"tims", "faims", "twims", "dtims"}:
-        return classified
-    return "unknown"
-
-
-def normalize_ms_fragmentation_mode(raw_frag: object) -> str:
-    s = _clean_str(raw_frag).lower()
-    if not s or s == "unknown":
-        return "unknown"
-    tokens: set[str] = set()
-    for part in re.split(r"[;,/+&\s]+", s):
-        p = part.strip()
-        if not p:
-            continue
-        if p == "ethcd":
-            tokens.add("ethcd")
-        elif p in {"etci", "etcid"}:
-            tokens.add("etcid")
-        elif p == "excid":
-            tokens.add("excid")
-        elif p == "uvpd":
-            tokens.add("uvpd")
-        elif p == "ead":
-            tokens.add("ead")
-        elif p == "ecd":
-            tokens.add("ecd")
-        elif p == "hcd":
-            tokens.add("hcd")
-        elif p == "cid":
-            tokens.add("cid")
-        elif p == "etd":
-            tokens.add("etd")
-    if not tokens:
-        return "unknown"
-    if len(tokens) == 1:
-        return next(iter(tokens))
-    return "mixed"
-
-
-def normalize_ms_alkylation_state(raw_alk: object, search_mods: object = "") -> str:
-    """Normalize MS cysteine alkylation state (#1724, #1771).
-
-    Preserves explicit ``"unalkylated"`` (and synonyms ``"unmodified"``,
-    ``"no_alkylation"``) separately from ``"open_cysteinylation"``
-    (explicit cysteinylation variable-mod search). Never fabricates
-    ``"unalkylated"`` from missing/null tokens or bare ``search_modifications``
-    without cysteine tokens.
-    """
-    alk = _clean_str(raw_alk).lower()
-    if alk in {"alkylated", "open_cysteinylation", "unalkylated", "mixed"}:
-        return alk
-    if alk in {"unmodified", "no_alkylation"}:
-        return "unalkylated"
-    mods = _clean_str(search_mods)
-    if mods:
-        return classify_alkylation_state(mods)
-    return "unknown"
-
-
-def normalize_ms_labeling_chemistry(raw_label: object, quant_method: object = "") -> str:
-    s = f"{_clean_str(raw_label)} {_clean_str(quant_method)}".lower()
-    if not s.strip():
-        return "unknown"
-    has_tmtpro = "tmtpro" in s or "tmt-pro" in s or "tmt_pro" in s or "tmt16" in s or "tmt18" in s
-    has_tmt = (not has_tmtpro) and ("tmt" in s or "hipmhc" in s or "tomahaq" in s)
-    has_silac = "silac" in s
-    has_itraq = "itraq" in s
-    has_mtraq = "mtraq" in s or "plexdia" in s
-    has_dimethyl = "dimethyl" in s
-    has_tmpp = "tmpp" in s
-    has_sulfo_nhs = "sulfo-nhs-acetate" in s or "sulfo_nhs_acetate" in s
-    has_aqua = "aqua" in s or "surequant" in s or "isomhc" in s or "heavy" in s
-    has_lf = "label-free" in s or "label_free" in s or "lfq" in s or "ms1_area" in s
-    labeled_kinds = [
-        lbl
-        for lbl, present in (
-            ("tmtpro", has_tmtpro),
-            ("tmt", has_tmt),
-            ("silac", has_silac),
-            ("itraq", has_itraq),
-            ("mtraq", has_mtraq),
-            ("dimethyl", has_dimethyl),
-            ("tmpp", has_tmpp),
-            ("sulfo_nhs_acetate", has_sulfo_nhs),
-            ("aqua", has_aqua),
-        )
-        if present
-    ]
-    if len(labeled_kinds) > 1 or (len(labeled_kinds) >= 1 and has_lf and "label-free +" in s):
-        return "mixed"
-    if len(labeled_kinds) == 1:
-        return labeled_kinds[0]
-    if has_lf:
-        return "label_free"
-    return "unknown"
-
-
-def normalize_ms_prep_protocol(raw_prep: object, measured_pool: object = "") -> str:
-    s = _clean_str(raw_prep).lower()
-    pool = _clean_str(measured_pool).lower()
-    if "mapp" in s or "proteasome" in pool:
-        return "mapp"
-    if "synthetic" in s or "synthetic" in pool:
-        return "synthetic_library"
-    if "enzymatic" in s or "digest" in s or "proteomics" in pool or "protein_inference" in pool:
-        return "enzymatic_digest"
-    if "mild_acid" in s:
-        return "mild_acid_elution"
-    if "secreted" in s or "shla" in s or "soluble_hla" in s or "plasma_ip" in s:
-        return "secreted_mhc_ip"
-    if "brp" in s or "basic_rp" in s or "high_ph" in s or "high-ph" in s:
-        return "acid_elution_ip_brp_fractionated"
-    if "scx" in s:
-        return "acid_elution_ip_scx_fractionated"
-    if "sequential_ip" in s or "serial_ip" in s:
-        return "sequential_ip"
-    if "low_input" in s or "micro_ip" in s or "96_well" in s:
-        return "low_input_micro_ip"
-    if "acid_elution" in s or "ip" in s:
-        return "acid_elution_ip"
-    return "unknown"
-
-
-def normalize_ms_search_mode(
-    raw_mode: object, search_engine: object = "", acq_scheme: object = ""
-) -> str:
-    m = _clean_str(raw_mode).lower()
-    if m in {"direct_dia", "directdia", "library_free", "library-free", "diatracer"}:
-        return "direct_dia"
-    if m in {"database_search", "de_novo", "hybrid", "spectral_library", "targeted"}:
-        return m
-    se = _clean_str(search_engine).lower()
-    if (
-        "directdia" in se
-        or "direct_dia" in se
-        or "direct-dia" in se
-        or "library-free" in se
-        or "library_free" in se
-        or "diatracer" in se
-        or "msfragger-dia" in se
-        or "msfragger_dia" in se
-    ):
-        return "direct_dia"
-    if acq_scheme in {"prm", "mrm", "surequant", "tomahaq"} or "skyline" in se:
-        return "targeted"
-    if "dia-nn" in se or "diann" in se or "spectronaut" in se or acq_scheme in _DIA_ACQ_SCHEMES:
-        return "spectral_library"
-    if "peaks" in se and "db" not in se:
-        return "de_novo"
-    if se:
-        return "database_search"
-    return "unknown"
-
-
-def normalize_ms_rescoring_method(
-    search_engine: object,
-    search_engine_family: object = "",
-    raw_rescoring: object = "",
-) -> str:
-    raw_r = _clean_enum_str(raw_rescoring).lower()
-    if raw_r and raw_r != "unknown":
-        for tok in (
-            "tims2rescore",
-            "ms2rescore",
-            "oktoberfest",
-            "msbooster",
-            "inspire",
-            "inferys",
-            "iprophet",
-            "prosit",
-            "mokapot",
-            "percolator",
-            "none",
-        ):
-            if tok in raw_r:
-                return tok
-    s = f"{_clean_str(search_engine)} {_clean_str(search_engine_family)}".lower()
-    if not s.strip():
-        return "unknown"
-    if "tims2rescore" in s:
-        return "tims2rescore"
-    if "ms2rescore" in s:
-        return "ms2rescore"
-    if "oktoberfest" in s:
-        return "oktoberfest"
-    if "msbooster" in s:
-        return "msbooster"
-    if "inspire" in s:
-        return "inspire"
-    if "inferys" in s:
-        return "inferys"
-    if "iprophet" in s:
-        return "iprophet"
-    if "prosit" in s:
-        return "prosit"
-    if "mokapot" in s:
-        return "mokapot"
-    if "percolator" in s:
-        return "percolator"
-    fam = classify_search_engine_family(_clean_str(search_engine))
-    if fam == "comet_percolator":
-        return "percolator"
-    if s.strip() != "unknown":
-        return "none"
-    return "unknown"
-
-
-def normalize_ms_id_evidence(
-    raw_ev: object,
-    *,
-    quant_ev: object = "",
-    is_mbr: object = None,
-    is_imputed: object = None,
-    value_status: object = "",
-) -> str:
-    vs = _clean_str(value_status).lower()
-    if vs in {"missing", "below_lod", "below_lloq", "zero_reported"}:
-        return "unobserved"
-    if is_imputed is True:
-        return "imputed"
-    if is_mbr is True:
-        return "mbr_transfer"
-    qe = _clean_str(quant_ev).lower()
-    if qe in {
-        "msms_direct",
-        "mbr_transfer",
-        "dia_library_match",
-        "dia_direct_fragment",
-        "targeted_transition",
-        "imputed",
-        "unobserved",
-    }:
-        return qe
-    ev = _clean_str(raw_ev).lower()
-    if ev == "match_between_runs":
-        return "mbr_transfer"
-    if ev in {"dia_direct_fragment", "direct_dia", "directdia"}:
-        return "dia_direct_fragment"
-    if ev in {"msms", "msms_direct", "msms_and_mbr"}:
-        return "msms_direct"
-    if ev in {"dia_library", "dia_library_match", "library"}:
-        return "dia_library_match"
-    if ev in {"targeted", "targeted_transition", "prm", "mrm", "surequant"}:
-        return "targeted_transition"
-    return "unknown"
 
 
 # ── Class II cis/trans heterodimer expansion + mhcseqs catalog builder ─────
@@ -2323,9 +1925,11 @@ def _acquisition_contrasts(data: _ContrastColumns) -> Iterable[dict[str, Any]]:
             groups[key].append(i)
 
     for _, indices in sorted(groups.items()):
-        dia = unique_members((peptides[i], i) for i in indices if schemes[i] in _DIA_ACQ_SCHEMES)
+        dia = unique_members(
+            (peptides[i], i) for i in indices if acquisition_scheme_to_paradigm(schemes[i]) == "dia"
+        )
         dda = unique_members(
-            (peptides[i], i) for i in indices if schemes[i] in {"dda", "dda_pasef"}
+            (peptides[i], i) for i in indices if acquisition_scheme_to_paradigm(schemes[i]) == "dda"
         )
         shared = sorted(dia.keys() & dda.keys())
         ratios: dict[str, float] = {}
@@ -5007,11 +4611,11 @@ def _stream_quantitative_ms(
             contrast_datasets.update(scan_df.loc[has_c, "dataset_id"].astype(str).unique())
         if {"measured_pool", "acquisition_mode"} <= set(scan_df.columns):
             for (ds, _pool), g in scan_df.groupby(["dataset_id", "measured_pool"], sort=False):
-                schemes = {
-                    normalize_ms_acquisition_scheme(a)
+                paradigms = {
+                    acquisition_scheme_to_paradigm(normalize_ms_acquisition_scheme(a))
                     for a in g["acquisition_mode"].dropna().astype(str).unique()
                 }
-                if (schemes & _DIA_ACQ_SCHEMES) and (schemes & {"dda", "dda_pasef"}):
+                if "dia" in paradigms and "dda" in paradigms:
                     contrast_datasets.add(str(ds))
     del scan_df
 
