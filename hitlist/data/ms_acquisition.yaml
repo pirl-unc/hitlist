@@ -4376,6 +4376,65 @@ pmids:
     alkylation_timing: lysis_only
     proteomics_accessions: PXD072997
     source: ncbi_pmc_xml:PMC13030240
+  42181250:
+    instrument: timsTOF SCP
+    fragmentation: CID
+    acquisition_mode: dia-PASEF
+    ion_mobility_mode: TIMS
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: DIA-NN 1.9.2
+    search_mode: direct_dia
+    fdr: "1%"
+    fdr_level: peptide
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
+    proteomics_accessions: PXD076608
+    source: pride_verified:PXD076608
+  37334365:
+    instrument: Q Exactive HF
+    fragmentation: HCD
+    acquisition_mode: DIA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Spectronaut 16.2
+    search_mode: spectral_library
+    fdr: "1%"
+    fdr_level: peptide
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
+    proteomics_accessions: PXD041046
+    source: pride_verified:PXD041046
+  42551630:
+    instrument: Orbitrap Exploris 480
+    fragmentation: HCD
+    acquisition_mode: DIA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Spectronaut 17.6
+    search_mode: direct_dia
+    fdr: "1%"
+    fdr_level: peptide
+    alkylation_state: alkylated
+    proteomics_accessions: PXD074199
+    source: pride_verified:PXD074199
+  37134263:
+    instrument: Q Exactive HF-X
+    fragmentation: HCD
+    acquisition_mode: DIA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Spectronaut 16
+    search_mode: direct_dia
+    fdr: "1%"
+    fdr_level: peptide
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
+    proteomics_accessions: PXD039584
+    source: pride_verified:PXD039584
 submissions:
   '1000565':
     linked_pmid: 24714562

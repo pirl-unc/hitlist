@@ -4823,3 +4823,414 @@ studies:
       C*07:01 and HLA-DRB1*01:01; PMID 41893728, PMC13030240, PXD072997; CC-BY 4.0). Q Exactive
       HF DDA, 10 mM 2-chloroacetamide lysis-buffer alkylation, PEAKS 12 1% peptide FDR, 3
       control vs 3 DMSO technical replicates across both Class I and Class II (#1848).
+
+  - dataset_id: venafra_2026_bv173_diapasef
+    pmid: 42181250
+    study_label: "Venafra 2026 — BV-173 timsTOF SCP dia-PASEF ± kinase inhibitors (PXD076608)"
+    source_adapter: venafra_2026_bv173_diapasef
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "BV-173"
+    source_tissue: "blood"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "timsTOF SCP"
+    fragmentation: "CID"
+    acquisition_mode: "dia-PASEF"
+    ion_mobility_mode: "TIMS"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "unalkylated"
+    fdr_tier: "strict_le_1pct"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "DIA-NN 1.9.2"
+    search_mode: "direct_dia"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD076608
+      - PMC13196390
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DIANN192_diaPASEF_precursor_quantity"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "report.parquet"
+        role: "bv173_diapasef_kinase_inhibitors_diann_report"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2026/06/PXD076608/report.parquet"
+        sha256: "ed60ac0623159e3a987aa780ebca3a8393eeffe62633ea744d3960d3722ec769"
+        size_bytes: 31593613
+    notes: >
+      Venafra, Mann & Sacco, iScience 2026 (PMID 42181250, PMC13196390, PXD076608; CC-BY 4.0).
+      18 single-shot timsTOF SCP dia-PASEF HLA-I runs on BV-173 (CTRL, imatinib, PP2, rapamycin,
+      SP600125, copanlisib x 3 replicates) with empirical Q.Value, PEP, RT, iRT, and 1/K0 ion
+      mobility; pairs with DepMap 24Q4 BV173 gene + transcript RNA-seq and DSMZ ACC-20 HLA-I
+      typing (#1848).
+
+  - dataset_id: saprim_2023_mdamb231_dia
+    pmid: 37334365
+    study_label: "SAPrIm 2023 — MDA-MB-231 (+ IFN-gamma) Q Exactive HF Spectronaut DIA titration (PXD041046)"
+    source_adapter: saprim_2023_mdamb231_dia
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "MDA-MB-231"
+    source_tissue: "breast"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Q Exactive HF"
+    fragmentation: "HCD"
+    acquisition_mode: "DIA"
+    ion_mobility_mode: "none"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "unalkylated"
+    fdr_tier: "strict_le_1pct"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "Spectronaut 16.2"
+    search_mode: "spectral_library"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD041046
+      - PMC10272402
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "Spectronaut16_DIA_EG_TotalQuantity"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "Method_paper_final_2_Report_Peptide_Quant_Pivot.xls"
+        role: "saprim_mdamb231_dia_pivot"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2023/05/PXD041046/Method_paper_final_2_Report_Peptide_Quant_Pivot.xls"
+        sha256: "683d38fe9e3423ddf54856261577c5e020932a52cdc55d7750143534f093fa1b"
+        size_bytes: 2318266
+      - filename: "Method_paper_final_2_ConditionSetup.xls"
+        role: "saprim_condition_setup"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2023/05/PXD041046/Method_paper_final_2_ConditionSetup.xls"
+        sha256: "84b5b2e6713cb08cdc206f1519d12632680dd1b9b1568d32bfd799d24b9706e7"
+        size_bytes: 1841
+    notes: >
+      SAPrIm semi-automated immunopeptidomics workflow (Lim Kam Sian, Purcell & Faridi, Front
+      Immunol 2023, PMID 37334365, PMC10272402, PXD041046; CC-BY 4.0). 12 Q Exactive HF
+      Spectronaut 16.2 DIA runs across 5e5, 5e6, 1e7, and 5e7 IFN-gamma-stimulated MDA-MB-231
+      cells x 3 replicates (#1848).
+
+  - dataset_id: forster_2026_caski_directdia
+    pmid: 42551630
+    study_label: "Förster 2026 — CaSki, W12-20861, and Goerke Exploris 480 Spectronaut directDIA (PXD074199)"
+    source_adapter: forster_2026_caski_directdia
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_tissue: "cervix"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Exploris 480"
+    fragmentation: "HCD"
+    acquisition_mode: "DIA"
+    ion_mobility_mode: "none"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "alkylated"
+    fdr_tier: "strict_le_1pct"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "Spectronaut 17.6"
+    search_mode: "direct_dia"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD074199
+      - PMC13545375
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "Spectronaut17_directDIA_MS2_quantity"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "immunopeptidome_context_abcd_spectronaut.tsv"
+        role: "caski_pan_hlai_directdia"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2026/09/PXD074199/immunopeptidome_context_abcd_spectronaut.tsv"
+        sha256: "aad1eac8ae86234c693e070e48ce3752d44223c22de6b935c41c392cea4a1555"
+        size_bytes: 6551763
+      - filename: "immunopeptidome_context_e_spectronaut.tsv"
+        role: "w12_20861_pan_hlai_directdia"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2026/09/PXD074199/immunopeptidome_context_e_spectronaut.tsv"
+        sha256: "233989d4a86fa7496329dff2d3d24e1267aacbaab0f4d06fc0c0c6c9fea21bd6"
+        size_bytes: 9594793
+      - filename: "immunopeptidome_context_f_spectronaut.xls"
+        role: "goerke_pan_hlai_directdia"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2026/09/PXD074199/immunopeptidome_context_f_spectronaut.xls"
+        sha256: "3c824dfc295d022d51911e857c383503c684698bda9fb8bb480d0718aa55bdf0"
+        size_bytes: 4274648
+    notes: >
+      Förster, Becker & Riemer, Mol Cell Proteomics 2026 (PMID 42551630, PMC13545375, PXD074199;
+      CC-BY 4.0). Exploris 480 Spectronaut 17.6 directDIA pan-HLA-I immunopeptidomes of HPV16+
+      cervical models CaSki (CVCL_1100; DepMap Tier-1 RNA + verified HLA-I), W12-20861
+      (CVCL_D6NA, including HPV16 ligands), and Goerke (#1848).
+
+  - dataset_id: temponeras_2023_a375_erap1_dia
+    pmid: 37134263
+    study_label: "Temponeras 2023 — A-375 WT vs ERAP1 KO / allosteric inhibitor Spectronaut directDIA (PXD039584)"
+    source_adapter: temponeras_2023_a375_erap1_dia
+    ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "A-375"
+    source_tissue: "skin"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Q Exactive HF-X"
+    fragmentation: "HCD"
+    acquisition_mode: "DIA"
+    ion_mobility_mode: "none"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "unalkylated"
+    fdr_tier: "strict_le_1pct"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "Spectronaut 16"
+    search_mode: "direct_dia"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD039584
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "Spectronaut16_directDIA_PEP_MS2Quantity"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "public_pride_deposit"
+    source_assets:
+      - filename: "Search_Results.txt"
+        role: "a375_erap1_directdia_quant_matrix"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2023/11/PXD039584/Search_Results.txt"
+        sha256: "e9cad2a98dc63fc06ef2e4bd99c4aa64f23af9183aa1e1fcd28f4df068112258"
+        size_bytes: 585943
+      - filename: "KEY.xlsx"
+        role: "a375_erap1_sample_key"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2023/11/PXD039584/KEY.xlsx"
+        sha256: "3a4e19d56b47de1f4209a0072dd723aa120982ba933eb5768f120d6c5b7f2c07"
+        size_bytes: 8493
+    notes: >
+      Temponeras & Stratikos, Eur J Immunol 2023 (PMID 37134263, PXD039584). 21 Q Exactive HF-X
+      Spectronaut 16 directDIA runs on A-375 melanoma cells across WT (6), ERAP1 KO (6), and
+      ERAP1 allosteric inhibitor (9) arms (#1848).
+
+  - dataset_id: croce_2025_jurkat_dia
+    pmid: 40498839
+    study_label: "Croce 2025 — Jurkat ± HLA-A*02:01 Orbitrap Eclipse Spectronaut 19.2 DIA (PXD058478)"
+    source_adapter: croce_2025_jurkat_dia
+    ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "Jurkat"
+    source_tissue: "blood"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Eclipse"
+    fragmentation: "HCD"
+    acquisition_mode: "DIA"
+    ion_mobility_mode: "none"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "unalkylated"
+    fdr_tier: "strict_le_1pct"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "Spectronaut 19.2"
+    search_mode: "spectral_library"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD058478
+      - PMC12225687
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "Spectronaut19_DIA_EG_TotalQuantity"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "Search_.zip"
+        role: "jurkat_a02_spectronaut_dia_archive"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2025/06/PXD058478/Search_.zip"
+        sha256: "6ee0099c8eb736c8348d641192038d90cde6674beacd70cc91ec2264f9ebd4b8"
+        size_bytes: 36062750
+    notes: >
+      Croce, Bassani-Sternberg & Gfeller, Sci Adv 2025 (PMID 40498839, PMC12225687, PXD058478;
+      CC-BY 4.0). 12 Orbitrap Eclipse Spectronaut 19.2 pan-library DIA runs comparing parental
+      Jurkat (A*02:01-negative) vs HLA-A*02:01-transfected Jurkat (3 biological x 2 technical
+      replicates) with empirical EG.Qvalue and EG.ApexRT (#1848).
+
+  - dataset_id: stratikos_2025_a375_erap1_allotypes_dia
+    pmid: 41130749
+    study_label: "Nikopaschou/Stratikos 2025 — A-375 ERAP1 Allotype 2 vs 10 (+ IFN-gamma) FragPipe HLA-DIA (PXD066752)"
+    source_adapter: stratikos_2025_a375_erap1_allotypes_dia
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "A-375"
+    source_tissue: "skin"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Q Exactive HF-X"
+    fragmentation: "HCD"
+    acquisition_mode: "DIA"
+    ion_mobility_mode: "none"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "open_cysteinylation"
+    fdr_tier: "strict_le_1pct"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "FragPipe 22.0;DIA-NN"
+    search_mode: "spectral_library"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD066752
+      - PMC12779449
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "FragPipe22_DIANN_HLA_DIA_precursor_quantity"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "report.pr_matrix.tsv"
+        role: "a375_erap1_allotypes_diann_precursor_matrix"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2025/11/PXD066752/report.pr_matrix.tsv"
+        sha256: "7ab2e2a935c32da0d28db9e4791961df32ec630c966efd5d04b3f3875a72d2e2"
+        size_bytes: 404289
+      - filename: "key_ERAP1_allotypes.xlsx"
+        role: "a375_erap1_allotypes_sample_key"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2025/11/PXD066752/key_ERAP1_allotypes.xlsx"
+        sha256: "6382b6f9218e39c7c2f53bdeea384a8215978c911d9bcbe2896a0387e7a08a87"
+        size_bytes: 9347
+    notes: >
+      Nikopaschou & Stratikos, Immunology 2026 (PMID 41130749, PMC12779449, PXD066752; CC-BY 4.0).
+      12 Q Exactive HF-X FragPipe 22 hybrid HLA-DIA runs comparing ERAP1 Allotype 2 vs hypoactive
+      Allotype 10 reconstituted in IFN-gamma-stimulated A-375 ERAP1-KO cells (#1848).
+
+  - dataset_id: modc_2026_hladr_dia
+    pmid: null
+    study_label: "MoDC 2026 — Human monocyte-derived dendritic cell HLA-DR Class II DIA ± SK-BR-3 lysate (PXD081004)"
+    source_adapter: modc_2026_hladr_dia
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_tissue: "blood"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Eclipse"
+    fragmentation: "HCD"
+    acquisition_mode: "DIA"
+    ion_mobility_mode: "none"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "unalkylated"
+    fdr_tier: "strict_le_1pct"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "L243"
+    search_engine: "FragPipe 22.0;DIA-NN"
+    search_mode: "spectral_library"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD081004
+    organism_name: "Homo sapiens"
+    mhc_class: "II"
+    quantification_method: "FragPipe22_DIANN_HLA_DR_DIA_precursor_quantity"
+    measured_pools:
+      - hla_class_ii_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "public_pride_deposit"
+    source_assets:
+      - filename: "report_original_all.xlsx"
+        role: "modc_hladr_dia_diann_report"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2026/11/PXD081004/report_original_all.xlsx"
+        sha256: "8d9ad0bac52d7d6a85cd7925a204311565f11ec1c6252bc6af0de47efce8c0aa"
+        size_bytes: 42224909
+      - filename: "README.txt"
+        role: "modc_hladr_dia_readme"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2026/11/PXD081004/README.txt"
+        sha256: "50511e22d38044eca0df923a7397824ba92d770ffcbd017cfdd240dd30db72e0"
+        size_bytes: 3561
+    notes: >
+      Primary human monocyte-derived dendritic cell HLA-DR (L243) Orbitrap Eclipse DIA cohort
+      (PRIDE PXD081004, FragPipe 22 + DIA-NN, 6 HLA-DRB1*04-heterozygous donors x control vs
+      SK-BR-3 lysate pulsing x 2 DIA technical replicates). Kept honestly untyped pending full
+      4-digit donor HLA-DRB1 publication; European-locale Excel-corrupted RT values (>500 min)
+      are masked to NaN (#1848).
