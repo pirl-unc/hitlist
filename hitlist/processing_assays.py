@@ -70,6 +70,7 @@ SCHEMA_VERSION: int = 5
 PROCESSING_PATHWAY_VALUES: frozenset[str] = frozenset(
     {
         "endogenous_whole_cell",
+        "exogenous_peptide_loading",
         "cell_free_proteasome_digest",
         "intracellular_proteasome_mapp",
         "purified_tap_transport",
@@ -124,6 +125,17 @@ DEFAULT_PATHWAY_STAGES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "ms_detection",
         ),
         (),
+    ),
+    "exogenous_peptide_loading": (
+        ("mhc_binding", "ms_detection"),
+        (
+            "proteasome",
+            "cytosolic_peptidases",
+            "tap_transport",
+            "erap_trimming",
+            "plc_tapasin_editing",
+            "tapbpr_editing",
+        ),
     ),
     "cell_free_proteasome_digest": (
         ("proteasome", "ms_detection"),

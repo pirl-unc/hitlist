@@ -341,6 +341,9 @@ QUANTITATIVE_MS_COLUMNS: tuple[str, ...] = (
     "peptide_modifications",
     "peptide_proforma",
     "has_ptm",
+    # Thermal stability / incubation covariates for immunopeptidome-wide melt curves (#1848)
+    "temperature_c",
+    "incubation_time_min",
 )
 
 _FLOAT_COLUMNS: frozenset[str] = frozenset(
@@ -357,6 +360,8 @@ _FLOAT_COLUMNS: frozenset[str] = frozenset(
         "irt",
         "irt_predicted",
         "ion_mobility_inv_k0",
+        "temperature_c",
+        "incubation_time_min",
     }
 )
 _INT_COLUMNS: frozenset[str] = frozenset({"pmid", "n_supporting_psms"})
@@ -880,6 +885,20 @@ def validate_quantitative_ms_frame(df: pd.DataFrame) -> None:
     bad_im = im_s.notna() & (im_s <= 0.0)
     if bad_im.any():
         raise ValueError(f"{int(bad_im.sum())} row(s) have non-positive ion_mobility_inv_k0")
+
+    if "temperature_c" in df.columns:
+        temp_s = pd.to_numeric(df["temperature_c"], errors="coerce")
+        bad_temp = temp_s.notna() & ((temp_s < 0.0) | (temp_s > 120.0))
+        if bad_temp.any():
+            raise ValueError(
+                f"{int(bad_temp.sum())} row(s) have out-of-range temperature_c outside [0, 120]"
+            )
+
+    if "incubation_time_min" in df.columns:
+        inc_s = pd.to_numeric(df["incubation_time_min"], errors="coerce")
+        bad_inc = inc_s.notna() & (inc_s < 0.0)
+        if bad_inc.any():
+            raise ValueError(f"{int(bad_inc.sum())} row(s) have negative incubation_time_min")
 
     imp_s = _coerce_nullable_bool_series(df["is_imputed"])
     bad_imp_missing = imp_s.fillna(False) & status_s.eq("missing")
@@ -13626,6 +13645,2894 @@ def parse_willems_2025_diapasef_hela(source_dir: str | Path) -> pd.DataFrame:
     return _finalize_quantitative_frame(out)
 
 
+# ── Phase 2b High-Yield MS Modalities, DIA & Immunopeptidome Thermostability (#1848) ──
+
+_BIOGNOSYS_IRT_PEPTIDES: frozenset[str] = frozenset(
+    {
+        "LGGNEQVTR",
+        "GAGSSEPVTGLDAK",
+        "VEATFGVDESNAK",
+        "YILAGVENSK",
+        "TPVISGGPYEYR",
+        "TPVITGAPYEYR",
+        "DGLDAASYYAPVR",
+        "ADVTPADFSEWSK",
+        "GTFIIDPGGVIR",
+        "GTFIIDPAAVIR",
+        "LFLQFGAQGSPFLK",
+    }
+)
+
+_C1R_A0201_HLA1 = "HLA-A*02:01;HLA-B*35:03;HLA-C*04:01"
+_C1R_B0702_HLA1 = "HLA-B*07:02;HLA-B*35:03;HLA-C*04:01"
+_C1R_B5701_HLA1 = "HLA-B*57:01;HLA-B*35:03;HLA-C*04:01"
+_C1R_HLA2 = "HLA-DPB1*04:01;HLA-DPB1*04:02"
+_JY_HLA1 = "HLA-A*02:01;HLA-B*07:02;HLA-C*07:02"
+_JY_HLA2 = (
+    "HLA-DPA1*01:03/DPB1*02:01;HLA-DPA1*01:03/DPB1*04:01;"
+    "HLA-DQA1*01:03/DQB1*06:03;HLA-DQA1*03:01/DQB1*03:02;"
+    "HLA-DRB1*04:04;HLA-DRB1*13:01"
+)
+_GR_HLA1 = "HLA-A*01:01;HLA-A*03:01;HLA-B*07:02;HLA-B*27:05;HLA-C*02:02;HLA-C*07:02"
+_JURKAT_HLA1 = "HLA-A*03:01;HLA-B*07:02;HLA-B*35:03;HLA-C*04:01;HLA-C*07:02"
+_U937_HLA1 = "HLA-A*03:01;HLA-B*18:01;HLA-B*51:01;HLA-C*01:02;HLA-C*07:01"
+_PANC1_HLA1 = "HLA-A*02:01;HLA-A*11:01;HLA-B*38:01;HLA-C*12:03"
+_DC24_H2_I = "H2-Db;H2-Kb"
+
+_HLA_ATLAS_DONOR_ALLELES: dict[str, str] = {
+    "AUT01-DN04": "HLA-A*02:01;HLA-A*23:01;HLA-B*27:05;HLA-B*50:01;HLA-C*02:02;HLA-C*06:02",
+    "AUT01-DN12": "HLA-A*02:01;HLA-A*11:01;HLA-B*15:01;HLA-B*35:01;HLA-C*03:04;HLA-C*04:01",
+    "AUT01-DN14": "HLA-A*02:01;HLA-A*68:02;HLA-B*14:02;HLA-B*27:05;HLA-C*02:02;HLA-C*08:02",
+    "AUT01-DN15": "HLA-A*01:01;HLA-A*02:01;HLA-B*08:01;HLA-B*44:02;HLA-C*07:01;HLA-C*07:04",
+}
+
+_HLA_ATLAS_TISSUE_MAP: dict[str, str] = {
+    "bonemarrow": "bone_marrow",
+    "brain": "brain",
+    "kidney": "kidney",
+    "liver": "liver",
+    "lung": "lung",
+    "lymphnode": "lymph_node",
+    "ovary": "ovary",
+    "smallintestine": "small_intestine",
+    "spleen": "spleen",
+}
+
+
+def _strip_peaks_inline_mods(raw_seq: str) -> str:
+    """Strip PEAKS inline mass-shift annotations like ``AM(+15.99)K`` to bare AA."""
+    s = re.sub(r"\([^)]*\)", "", str(raw_seq or ""))
+    return _NON_AA_RE.sub("", s.upper())
+
+
+def _parse_float_series_comma(series: pd.Series) -> pd.Series:
+    """Parse numeric Series accepting either '.' or European ',' decimal separators."""
+    if pd.api.types.is_numeric_dtype(series):
+        return pd.to_numeric(series, errors="coerce").astype("float64")
+    cleaned = series.astype("string").fillna("").str.strip().str.replace(",", ".", regex=False)
+    return pd.to_numeric(cleaned, errors="coerce").astype("float64")
+
+
+def _min_float_from_list_str(raw: object) -> float:
+    """Extract the minimum finite float from a stringified Python list like ``'[0.001, 0.002]'``."""
+    s = str(raw or "").strip()
+    if not s or s.lower() == "nan":
+        return float("nan")
+    best = float("inf")
+    for tok in s.strip("[]").split(","):
+        tok = tok.strip().strip("'\"")
+        if not tok:
+            continue
+        try:
+            val = float(tok)
+        except ValueError:
+            continue
+        if math.isfinite(val) and val < best:
+            best = val
+    return best if math.isfinite(best) else float("nan")
+
+
+def _first_peptidoform_and_charge(raw: object) -> tuple[str, str]:
+    """Extract ``(peptidoform_without_charge, charge_str)`` from ``\"['M[UNIMOD:Oxidation]K/2', ...]\"``."""
+    s = str(raw or "").strip()
+    if not s or s.lower() == "nan":
+        return "", ""
+    inner = s.strip("[]")
+    first = inner.split(",")[0].strip().strip("'\"")
+    if "/" in first:
+        body, chg = first.rsplit("/", 1)
+        chg = chg.strip()
+        return body.strip(), chg if chg.isdigit() else ""
+    return first, ""
+
+
+def _fragpipe_match_type_fields(
+    match_s: pd.Series, detected: pd.Series
+) -> tuple[pd.Series, pd.Series, pd.Series]:
+    """Map FragPipe Match Type column to ``(ms_id_evidence, quant_evidence_type, is_mbr)``."""
+    low = match_s.astype("string").fillna("").str.strip().str.lower()
+    is_mbr = (low.eq("mbr") | low.str.contains("match", regex=False)) & detected
+    ms_ev = pd.Series(
+        np.where(~detected, "unreported", np.where(is_mbr, "match_between_runs", "msms")),
+        index=match_s.index,
+        dtype="string",
+    )
+    q_ev = pd.Series(
+        np.where(~detected, "unobserved", np.where(is_mbr, "mbr_transfer", "msms_direct")),
+        index=match_s.index,
+        dtype="string",
+    )
+    return ms_ev, q_ev, pd.Series(is_mbr, index=match_s.index, dtype="boolean")
+
+
+def parse_jappe_2020_thermostability_dia(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Jappe 2020 (PMID 33298915 / PXD017839 DIA + PXD017824 DDA) thermal melt curves (#1848)."""
+    root = Path(source_dir)
+    reg = load_quantitative_ms_registry().get("jappe_2020_thermostability_dia", {})
+    pmid = int(reg.get("pmid", 33298915))
+    study_label = str(
+        reg.get("study_label")
+        or "Jappe 2020 — C1R-A*02:01 & C1R-B*07:02 immunopeptidome-wide DIA thermal stability curves (37-73 C, PXD017839/PXD017824)"
+    )
+
+    parts: list[pd.DataFrame] = []
+
+    # 1. Main 12-temperature (37-73 C, 10 min, r1..r3) Skyline DIA matrices
+    main_specs = (
+        ("Skyline_report_thermal_stability_A0201.csv", "a0201", "C1R-A*02:01", _C1R_A0201_HLA1),
+        ("Skyline_report_thermal_stability_B0702.csv", "b0702", "C1R-B*07:02", _C1R_B0702_HLA1),
+    )
+    for fname, allele_slug, cell_line, allele_set in main_specs:
+        fpath = root / fname
+        if not fpath.is_file():
+            continue
+        raw = pd.read_csv(fpath, sep=";", dtype=str)
+        if raw.empty:
+            continue
+        pep_col = raw.columns[0]
+        peps = (
+            raw[pep_col]
+            .astype("string")
+            .fillna("")
+            .str.strip()
+            .str.upper()
+            .str.replace(_NON_AA_RE, "", regex=True)
+        )
+        valid = peps.str.len().ge(5)
+        raw = raw.loc[valid].reset_index(drop=True)
+        peps = peps.loc[valid].reset_index(drop=True)
+        is_irt = peps.isin(_BIOGNOSYS_IRT_PEPTIDES)
+        row_nums = pd.Series(np.arange(1, len(raw) + 1), dtype="string")
+
+        run_prefixes = [
+            c[: -len(" Total Area")] for c in raw.columns if str(c).endswith(" Total Area")
+        ]
+        for run_tok in run_prefixes:
+            m = re.match(r"^(\d+)_r(\d+)$", run_tok.strip())
+            if not m:
+                continue
+            temp_c = float(m.group(1))
+            rep_s = f"r{m.group(2)}"
+            area = _parse_float_series_comma(raw[f"{run_tok} Total Area"])
+            dotp_col = f"{run_tok} Library Dot Product"
+            rt_col = f"{run_tok} Peptide Retention Time"
+            dotp = (
+                _parse_float_series_comma(raw[dotp_col])
+                if dotp_col in raw.columns
+                else pd.Series(1.0, index=raw.index, dtype="float64")
+            )
+            rt_min = (
+                _parse_float_series_comma(raw[rt_col])
+                if rt_col in raw.columns
+                else pd.Series(np.nan, index=raw.index, dtype="float64")
+            )
+            rt_min = rt_min.where(rt_min >= 0.0, np.nan)
+
+            # PMC7726561 Methods: peak areas with Library Dot Product < 0.8 were zeroed/rejected.
+            obs = area.notna() & area.gt(0.0) & dotp.notna() & dotp.ge(0.8)
+            q_val = area.where(obs, np.nan)
+            q_raw = q_val.map(lambda v: f"{v:.6g}" if pd.notna(v) else "").astype("string")
+            n_rows = len(raw)
+            is_heated = temp_c > 37.0
+            cond_id = f"jappe2020_{allele_slug}_{int(temp_c)}c_10min"
+            ctrl_id = f"jappe2020_{allele_slug}_37c_10min" if is_heated else ""
+
+            parts.append(
+                pd.DataFrame(
+                    {
+                        "measurement_id": f"qms:jappe2020:{allele_slug}:{run_tok}:" + row_nums,
+                        "dataset_id": "jappe_2020_thermostability_dia",
+                        "pmid": pmid,
+                        "study_label": study_label,
+                        "source_accession": "PXD017839;PMC7726561",
+                        "source_record_id": f"{fname}:{run_tok}:" + row_nums,
+                        "source_file": fname,
+                        "source_locator": f"file={fname};run={run_tok};row=" + row_nums,
+                        "sample_id": f"jappe2020:{allele_slug}:{run_tok}",
+                        "sample_label": f"{cell_line} thermal {int(temp_c)}C 10min {rep_s}",
+                        "condition_id": cond_id,
+                        "control_condition_id": ctrl_id,
+                        "contrast_group_id": f"jappe2020_{allele_slug}_thermal_10min",
+                        "biological_replicate": rep_s,
+                        "technical_replicate": "",
+                        "run_id": f"{allele_slug}_{run_tok}",
+                        "organism_name": "Homo sapiens",
+                        "source_organism": "Homo sapiens",
+                        "mhc_species": "Homo sapiens",
+                        "cell_line_name": cell_line,
+                        "source_tissue": "EBV-transformed B lymphoblastoid cell line",
+                        "mhc_class": "I",
+                        "mhc_allele_set": allele_set,
+                        "mhc_construct": "mhc_transfectant",
+                        "measured_pool": "hla_class_i_elution",
+                        "extraction_method": "whole_cell_ip",
+                        "quantification_method": "DIA_Skyline_total_area_thermal_gradient",
+                        "peptide": peps,
+                        "peptide_modifications_raw": "",
+                        "parent_protein_raw": np.where(is_irt, "Biognosys iRT", ""),
+                        "precursor_charge": "",
+                        "quantity_kind": "area",
+                        "quantitative_value": q_val,
+                        "quantitative_raw": q_raw,
+                        "value_status": np.where(obs, "observed", "missing"),
+                        "measurement_unit": "peak_area",
+                        "quantity_scale": "raw",
+                        "normalization_method": "",
+                        "eligibility_status": np.where(
+                            is_irt, "technical_standard_irt", "admitted"
+                        ),
+                        "source_conflict_note": "",
+                        "instrument": "Q Exactive Plus",
+                        "fragmentation": "HCD",
+                        "acquisition_mode": "DIA",
+                        "ion_mobility_mode": "none",
+                        "alkylation_state": "unalkylated",
+                        "fdr_tier": "strict_le_1pct",
+                        "prep_protocol": "acid_elution_ip",
+                        "ip_antibody": "W6/32",
+                        "search_engine": "Skyline",
+                        "processing_pathway": "endogenous_whole_cell",
+                        "perturbation_target": "thermal_denaturation" if is_heated else "",
+                        "perturbation_mode": "other" if is_heated else "none",
+                        "ms_id_evidence": np.where(obs, "msms", "unreported"),
+                        "quantification_level": "peptide",
+                        "is_imputed": pd.Series(False, index=range(n_rows), dtype="boolean"),
+                        "is_match_between_runs": pd.Series(
+                            False, index=range(n_rows), dtype="boolean"
+                        ),
+                        "retention_time_min": rt_min,
+                        "quant_metric": "dia_fragment_area",
+                        "quant_evidence_type": np.where(obs, "dia_library_match", "unobserved"),
+                        "temperature_c": temp_c,
+                        "incubation_time_min": 10.0,
+                    }
+                )
+            )
+
+    # 2. 5 min vs 10 min incubation-time pilot on C1R-A*02:01 (comma decimal separator!)
+    pilot_path = root / "Report_incubationtime_test_C1R-A2data_A2B7blib_20191212.csv"
+    if pilot_path.is_file():
+        raw = pd.read_csv(pilot_path, sep=";", dtype=str)
+        if not raw.empty:
+            pep_col = raw.columns[0]
+            peps = (
+                raw[pep_col]
+                .astype("string")
+                .fillna("")
+                .str.strip()
+                .str.upper()
+                .str.replace(_NON_AA_RE, "", regex=True)
+            )
+            valid = peps.str.len().ge(5)
+            raw = raw.loc[valid].reset_index(drop=True)
+            peps = peps.loc[valid].reset_index(drop=True)
+            is_irt = peps.isin(_BIOGNOSYS_IRT_PEPTIDES)
+            row_nums = pd.Series(np.arange(1, len(raw) + 1), dtype="string")
+            run_prefixes = [
+                c[: -len(" Total Area")] for c in raw.columns if str(c).endswith(" Total Area")
+            ]
+            for run_tok in run_prefixes:
+                m = re.match(r"^(\d+)C_(\d+)min_DIA-r(\d+)$", run_tok.strip())
+                if not m:
+                    continue
+                temp_c = float(m.group(1))
+                dur_min = float(m.group(2))
+                rep_s = f"r{m.group(3)}"
+                area = _parse_float_series_comma(raw[f"{run_tok} Total Area"])
+                dotp_col = f"{run_tok} Library Dot Product"
+                rt_col = f"{run_tok} Peptide Retention Time"
+                dotp = (
+                    _parse_float_series_comma(raw[dotp_col])
+                    if dotp_col in raw.columns
+                    else pd.Series(1.0, index=raw.index, dtype="float64")
+                )
+                rt_min = (
+                    _parse_float_series_comma(raw[rt_col])
+                    if rt_col in raw.columns
+                    else pd.Series(np.nan, index=raw.index, dtype="float64")
+                )
+                rt_min = rt_min.where(rt_min >= 0.0, np.nan)
+                obs = area.notna() & area.gt(0.0) & dotp.notna() & dotp.ge(0.8)
+                q_val = area.where(obs, np.nan)
+                q_raw = q_val.map(lambda v: f"{v:.6g}" if pd.notna(v) else "").astype("string")
+                n_rows = len(raw)
+                is_heated = temp_c > 37.0
+                cond_id = f"jappe2020_a0201_pilot_{int(temp_c)}c_{int(dur_min)}min"
+                ctrl_id = f"jappe2020_a0201_pilot_37c_{int(dur_min)}min" if is_heated else ""
+                parts.append(
+                    pd.DataFrame(
+                        {
+                            "measurement_id": f"qms:jappe2020:pilot:{run_tok}:" + row_nums,
+                            "dataset_id": "jappe_2020_thermostability_dia",
+                            "pmid": pmid,
+                            "study_label": study_label,
+                            "source_accession": "PXD017839;PMC7726561",
+                            "source_record_id": f"{pilot_path.name}:{run_tok}:" + row_nums,
+                            "source_file": pilot_path.name,
+                            "source_locator": f"file={pilot_path.name};run={run_tok};row="
+                            + row_nums,
+                            "sample_id": f"jappe2020:pilot:{run_tok}",
+                            "sample_label": (
+                                f"C1R-A*02:01 thermal pilot {int(temp_c)}C {int(dur_min)}min {rep_s}"
+                            ),
+                            "condition_id": cond_id,
+                            "control_condition_id": ctrl_id,
+                            "contrast_group_id": f"jappe2020_a0201_pilot_{int(dur_min)}min",
+                            "biological_replicate": rep_s,
+                            "technical_replicate": "",
+                            "run_id": f"pilot_{run_tok}",
+                            "organism_name": "Homo sapiens",
+                            "source_organism": "Homo sapiens",
+                            "mhc_species": "Homo sapiens",
+                            "cell_line_name": "C1R-A*02:01",
+                            "source_tissue": "EBV-transformed B lymphoblastoid cell line",
+                            "mhc_class": "I",
+                            "mhc_allele_set": _C1R_A0201_HLA1,
+                            "mhc_construct": "mhc_transfectant",
+                            "measured_pool": "hla_class_i_elution",
+                            "extraction_method": "whole_cell_ip",
+                            "quantification_method": "DIA_Skyline_total_area_thermal_gradient",
+                            "peptide": peps,
+                            "peptide_modifications_raw": "",
+                            "parent_protein_raw": np.where(is_irt, "Biognosys iRT", ""),
+                            "precursor_charge": "",
+                            "quantity_kind": "area",
+                            "quantitative_value": q_val,
+                            "quantitative_raw": q_raw,
+                            "value_status": np.where(obs, "observed", "missing"),
+                            "measurement_unit": "peak_area",
+                            "quantity_scale": "raw",
+                            "normalization_method": "",
+                            "eligibility_status": np.where(
+                                is_irt, "technical_standard_irt", "admitted"
+                            ),
+                            "source_conflict_note": "",
+                            "instrument": "Q Exactive Plus",
+                            "fragmentation": "HCD",
+                            "acquisition_mode": "DIA",
+                            "ion_mobility_mode": "none",
+                            "alkylation_state": "unalkylated",
+                            "fdr_tier": "strict_le_1pct",
+                            "prep_protocol": "acid_elution_ip",
+                            "ip_antibody": "W6/32",
+                            "search_engine": "Skyline",
+                            "processing_pathway": "endogenous_whole_cell",
+                            "perturbation_target": "thermal_denaturation" if is_heated else "",
+                            "perturbation_mode": "other" if is_heated else "none",
+                            "ms_id_evidence": np.where(obs, "msms", "unreported"),
+                            "quantification_level": "peptide",
+                            "is_imputed": pd.Series(False, index=range(n_rows), dtype="boolean"),
+                            "is_match_between_runs": pd.Series(
+                                False, index=range(n_rows), dtype="boolean"
+                            ),
+                            "retention_time_min": rt_min,
+                            "quant_metric": "dia_fragment_area",
+                            "quant_evidence_type": np.where(obs, "dia_library_match", "unobserved"),
+                            "temperature_c": temp_c,
+                            "incubation_time_min": dur_min,
+                        }
+                    )
+                )
+
+    # 3. Companion PXD017824 DDA PEAKS spectral-library runs
+    dda_specs = (
+        ("PEAKS_C1R-A0201_BB7.2_FDR1.csv", "a0201_dda", "C1R-A*02:01", "HLA-A*02:01", "BB7.2"),
+        ("PEAKS_C1R-B0702_w632_FDR1.csv", "b0702_dda", "C1R-B*07:02", _C1R_B0702_HLA1, "W6/32"),
+    )
+    for fname, slug, cell_line, allele_set, ip_ab in dda_specs:
+        fpath = root / fname
+        if not fpath.is_file():
+            continue
+        raw = pd.read_csv(fpath)
+        if raw.empty or "Peptide" not in raw.columns:
+            continue
+        area_cols = [c for c in raw.columns if str(c).startswith("Area")]
+        area = (
+            pd.to_numeric(raw[area_cols[0]], errors="coerce").astype("float64")
+            if area_cols
+            else pd.Series(np.nan, index=raw.index, dtype="float64")
+        )
+        raw_pep = raw["Peptide"].astype("string").fillna("").str.strip()
+        bare_pep = raw_pep.map(_strip_peaks_inline_mods).astype("string")
+        valid = bare_pep.str.len().ge(5)
+        raw = raw.loc[valid].reset_index(drop=True)
+        raw_pep = raw_pep.loc[valid].reset_index(drop=True)
+        bare_pep = bare_pep.loc[valid].reset_index(drop=True)
+        area = area.loc[valid].reset_index(drop=True)
+        ptm_col = (
+            raw["PTM"].astype("string").fillna("").str.strip()
+            if "PTM" in raw.columns
+            else pd.Series("", index=raw.index, dtype="string")
+        )
+        mods_raw = pd.Series(
+            [
+                f"{p} | {rp}" if (p and "(" in rp) else (rp if "(" in rp else p)
+                for p, rp in zip(ptm_col.tolist(), raw_pep.tolist(), strict=True)
+            ],
+            dtype="string",
+        )
+        rt_min = (
+            pd.to_numeric(raw["RT"], errors="coerce").astype("float64")
+            if "RT" in raw.columns
+            else pd.Series(np.nan, index=raw.index, dtype="float64")
+        )
+        rt_min = rt_min.where(rt_min >= 0.0, np.nan)
+        acc = (
+            raw["Accession"].astype("string").fillna("").str.strip()
+            if "Accession" in raw.columns
+            else pd.Series("", index=raw.index, dtype="string")
+        )
+        is_irt = bare_pep.isin(_BIOGNOSYS_IRT_PEPTIDES)
+        has_area = area.notna() & area.gt(0.0)
+        q_val = area.where(has_area, np.nan)
+        q_raw = q_val.map(lambda v: f"{v:.6g}" if pd.notna(v) else "").astype("string")
+        n_rows = len(raw)
+        row_nums = pd.Series(np.arange(1, n_rows + 1), dtype="string")
+        parts.append(
+            pd.DataFrame(
+                {
+                    "measurement_id": f"qms:jappe2020:{slug}:" + row_nums,
+                    "dataset_id": "jappe_2020_thermostability_dia",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": "PXD017824;PMC7726561",
+                    "source_record_id": f"{fname}:" + row_nums,
+                    "source_file": fname,
+                    "source_locator": f"file={fname};row=" + row_nums,
+                    "sample_id": f"jappe2020:{slug}",
+                    "sample_label": f"{cell_line} DDA library ({ip_ab})",
+                    "condition_id": f"jappe2020_{slug}",
+                    "control_condition_id": "",
+                    "contrast_group_id": "",
+                    "biological_replicate": "lib",
+                    "technical_replicate": "",
+                    "run_id": slug,
+                    "organism_name": "Homo sapiens",
+                    "source_organism": "Homo sapiens",
+                    "mhc_species": "Homo sapiens",
+                    "cell_line_name": cell_line,
+                    "source_tissue": "EBV-transformed B lymphoblastoid cell line",
+                    "mhc_class": "I",
+                    "mhc_allele_set": allele_set,
+                    "mhc_construct": "mhc_transfectant",
+                    "measured_pool": "hla_class_i_elution",
+                    "extraction_method": "whole_cell_ip",
+                    "quantification_method": "PEAKS_DDA_MS1_area_spectral_library",
+                    "peptide": bare_pep,
+                    "peptide_modifications_raw": mods_raw,
+                    "parent_protein_raw": acc,
+                    "precursor_charge": "",
+                    "quantity_kind": "area",
+                    "quantitative_value": q_val,
+                    "quantitative_raw": q_raw,
+                    "value_status": np.where(has_area, "observed", "missing"),
+                    "measurement_unit": "peak_area",
+                    "quantity_scale": "raw",
+                    "normalization_method": "",
+                    "eligibility_status": np.where(is_irt, "technical_standard_irt", "admitted"),
+                    "source_conflict_note": "",
+                    "instrument": "Q Exactive Plus",
+                    "fragmentation": "HCD",
+                    "acquisition_mode": "DDA",
+                    "ion_mobility_mode": "none",
+                    "alkylation_state": "unalkylated",
+                    "fdr_tier": "strict_le_1pct",
+                    "prep_protocol": "acid_elution_ip",
+                    "ip_antibody": ip_ab,
+                    "search_engine": "PEAKS",
+                    "processing_pathway": "endogenous_whole_cell",
+                    "perturbation_target": "",
+                    "perturbation_mode": "none",
+                    "ms_id_evidence": np.where(has_area, "msms", "unreported"),
+                    "quantification_level": "peptide",
+                    "is_imputed": pd.Series(False, index=range(n_rows), dtype="boolean"),
+                    "is_match_between_runs": pd.Series(False, index=range(n_rows), dtype="boolean"),
+                    "retention_time_min": rt_min,
+                    "quant_metric": "ms1_area",
+                    "quant_evidence_type": np.where(has_area, "msms_direct", "unobserved"),
+                    "temperature_c": np.nan,
+                    "incubation_time_min": np.nan,
+                }
+            )
+        )
+
+    if not parts:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
+def parse_dc24_2026_zenoswath_thermostability(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Shahbazy 2026 (PMID 43223375 / PXD057919) mouse DC2.4 ZenoSWATH-DIA melt curves (#1848)."""
+    root = Path(source_dir)
+    fpath = root / "S3_DIA-NN_ZenoSWATH_SL-MSFrgg_DC24_VACV_rawoutput.xlsx"
+    if not fpath.is_file():
+        raise FileNotFoundError(f"DC2.4 ZenoSWATH DIA-NN workbook not found: {fpath}")
+    reg = load_quantitative_ms_registry().get("dc24_2026_zenoswath_thermostability", {})
+    pmid = int(reg.get("pmid", 43223375))
+    study_label = str(
+        reg.get("study_label")
+        or "Shahbazy 2026 — Mouse DC2.4 ZenoSWATH-DIA immunopeptidome thermostability curves (37-73 C, PXD057919)"
+    )
+
+    raw = pd.read_excel(fpath)
+    if raw.empty or "Stripped.Sequence" not in raw.columns:
+        return empty_quantitative_ms_frame()
+
+    pep = (
+        raw["Stripped.Sequence"]
+        .astype("string")
+        .fillna("")
+        .str.strip()
+        .str.upper()
+        .str.replace(_NON_AA_RE, "", regex=True)
+    )
+    qty = pd.to_numeric(raw["Precursor.Quantity"], errors="coerce").astype("float64")
+    keep = pep.str.len().ge(5) & qty.notna() & qty.gt(0.0)
+    raw = raw.loc[keep].reset_index(drop=True)
+    pep = pep.loc[keep].reset_index(drop=True)
+    qty = qty.loc[keep].reset_index(drop=True)
+    if raw.empty:
+        return empty_quantitative_ms_frame()
+
+    run_s = raw["Run"].astype("string").fillna("").str.strip()
+    ext = run_s.str.extract(r"_(\d+)C_r(\d+)", flags=re.IGNORECASE)
+    temp_s = pd.to_numeric(ext[0], errors="coerce").astype("float64")
+    rep_s = "r" + ext[1].fillna("").astype("string")
+    is_heated = temp_s.notna() & temp_s.gt(37.0)
+    temp_int_str = temp_s.fillna(0).astype(int).astype("string")
+
+    pids = (
+        raw["Protein.Ids"].astype("string").fillna("").str.strip()
+        if "Protein.Ids" in raw.columns
+        else pd.Series("", index=raw.index, dtype="string")
+    )
+    pnames = (
+        raw["Protein.Names"].astype("string").fillna("").str.strip()
+        if "Protein.Names" in raw.columns
+        else pd.Series("", index=raw.index, dtype="string")
+    )
+    is_irt = (
+        pids.str.contains("biognosys|irt", case=False, regex=True)
+        | pnames.str.contains("biognosys|irt", case=False, regex=True)
+        | pep.isin(_BIOGNOSYS_IRT_PEPTIDES)
+    )
+    is_vacv = (~is_irt) & (
+        pnames.str.contains("VACC", case=False, regex=False)
+        | pids.str.contains("VACC", case=False, regex=False)
+    )
+    src_org = pd.Series(
+        np.where(is_vacv, "Vaccinia virus", "Mus musculus"),
+        index=raw.index,
+        dtype="string",
+    )
+    pool = pd.Series(
+        np.where(is_vacv, "hla_class_i_pulsed_viral_peptides", "hla_class_i_elution"),
+        index=raw.index,
+        dtype="string",
+    )
+    pway = pd.Series(
+        np.where(is_vacv, "exogenous_peptide_loading", "endogenous_whole_cell"),
+        index=raw.index,
+        dtype="string",
+    )
+
+    mod_seq = (
+        raw["Modified.Sequence"].astype("string").fillna("").str.strip()
+        if "Modified.Sequence" in raw.columns
+        else pep
+    )
+    mods_raw = mod_seq.where(mod_seq.ne(pep), "")
+    charge = (
+        pd.to_numeric(raw["Precursor.Charge"], errors="coerce")
+        .astype("Int64")
+        .astype("string")
+        .fillna("")
+        if "Precursor.Charge" in raw.columns
+        else pd.Series("", index=raw.index, dtype="string")
+    )
+    qval = (
+        pd.to_numeric(raw["Q.Value"], errors="coerce").astype("float64")
+        if "Q.Value" in raw.columns
+        else pd.Series(np.nan, index=raw.index, dtype="float64")
+    )
+    qval = qval.where((qval >= 0.0) & (qval <= 1.0), np.nan)
+    pep_err = (
+        pd.to_numeric(raw["PEP"], errors="coerce").astype("float64")
+        if "PEP" in raw.columns
+        else pd.Series(np.nan, index=raw.index, dtype="float64")
+    )
+    pep_err = pep_err.where((pep_err >= 0.0) & (pep_err <= 1.0), np.nan)
+    rt_min = (
+        pd.to_numeric(raw["RT"], errors="coerce").astype("float64")
+        if "RT" in raw.columns
+        else pd.Series(np.nan, index=raw.index, dtype="float64")
+    )
+    rt_min = rt_min.where(rt_min >= 0.0, np.nan)
+    irt_v = (
+        pd.to_numeric(raw["iRT"], errors="coerce").astype("float64")
+        if "iRT" in raw.columns
+        else pd.Series(np.nan, index=raw.index, dtype="float64")
+    )
+    irt_p = (
+        pd.to_numeric(raw["Predicted.iRT"], errors="coerce").astype("float64")
+        if "Predicted.iRT" in raw.columns
+        else pd.Series(np.nan, index=raw.index, dtype="float64")
+    )
+
+    n_rows = len(raw)
+    row_nums = pd.Series(np.arange(1, n_rows + 1), dtype="string")
+    cond_id = "dc24_zenoswath_" + temp_int_str + "c"
+    out = pd.DataFrame(
+        {
+            "measurement_id": "qms:dc24_2026:zenoswath:" + row_nums,
+            "dataset_id": "dc24_2026_zenoswath_thermostability",
+            "pmid": pmid,
+            "study_label": study_label,
+            "source_accession": "PXD057919",
+            "source_record_id": f"{fpath.name}:" + row_nums,
+            "source_file": fpath.name,
+            "source_locator": f"file={fpath.name};row=" + row_nums,
+            "sample_id": "dc24_2026:zenoswath:" + temp_int_str + "C_" + rep_s,
+            "sample_label": "DC2.4 thermal " + temp_int_str + "C 10min " + rep_s,
+            "condition_id": cond_id,
+            "control_condition_id": np.where(is_heated, "dc24_zenoswath_37c", ""),
+            "contrast_group_id": "dc24_2026_zenoswath_thermal_10min",
+            "biological_replicate": rep_s,
+            "technical_replicate": "",
+            "run_id": run_s,
+            "organism_name": "Mus musculus",
+            "source_organism": src_org,
+            "mhc_species": "Mus musculus",
+            "cell_line_name": "DC2.4",
+            "source_tissue": "Murine C57BL/6 bone-marrow dendritic cell line",
+            "mhc_class": "I",
+            "mhc_allele_set": _DC24_H2_I,
+            "mhc_construct": "native_endogenous",
+            "measured_pool": pool,
+            "extraction_method": "whole_cell_ip",
+            "quantification_method": "ZenoSWATH_DIA_DIANN_precursor_quantity_thermal_gradient",
+            "peptide": pep,
+            "peptide_modifications_raw": mods_raw,
+            "parent_protein_raw": pids.where(pnames.eq(""), pids + " (" + pnames + ")"),
+            "precursor_charge": charge,
+            "quantity_kind": "intensity",
+            "quantitative_value": qty,
+            "quantitative_raw": qty.map(lambda v: f"{v:.6g}").astype("string"),
+            "value_status": "observed",
+            "measurement_unit": "arbitrary_intensity",
+            "quantity_scale": "raw",
+            "normalization_method": "",
+            "eligibility_status": np.where(is_irt, "technical_standard_irt", "admitted"),
+            "source_conflict_note": "",
+            "instrument": "ZenoTOF 7600",
+            "fragmentation": "CID",
+            "acquisition_mode": "ZenoSWATH",
+            "ion_mobility_mode": "none",
+            "alkylation_state": "unalkylated",
+            "fdr_tier": "moderate_le_5pct",
+            "prep_protocol": "acid_elution_ip",
+            "ip_antibody": "28-14-8S;Y-3",
+            "search_engine": "DIA-NN 1.8.0",
+            "processing_pathway": pway,
+            "perturbation_target": np.where(is_heated, "thermal_denaturation", ""),
+            "perturbation_mode": np.where(is_heated, "other", "none"),
+            "ms_id_evidence": "msms",
+            "quantification_level": "precursor",
+            "is_imputed": pd.Series(False, index=range(n_rows), dtype="boolean"),
+            "is_match_between_runs": pd.Series(False, index=range(n_rows), dtype="boolean"),
+            "identification_qvalue": qval,
+            "identification_pep": pep_err,
+            "retention_time_min": rt_min,
+            "irt": irt_v,
+            "irt_predicted": irt_p,
+            "quant_metric": "dia_precursor_quantity",
+            "quant_evidence_type": "dia_library_match",
+            "temperature_c": temp_s,
+            "incubation_time_min": 10.0,
+        }
+    )
+    return _finalize_quantitative_frame(out)
+
+
+def parse_dc24_2026_mrmhr_thermostability(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Shahbazy 2026 (PMID 43223375 / PXD058188) mouse DC2.4 targeted MRMHR melt curves (#1848)."""
+    root = Path(source_dir)
+    fpath = root / "Skyline_MRMHR_SearchResults_VACV_rawreport.xlsx"
+    if not fpath.is_file():
+        raise FileNotFoundError(f"DC2.4 MRMHR Skyline workbook not found: {fpath}")
+    reg = load_quantitative_ms_registry().get("dc24_2026_mrmhr_thermostability", {})
+    pmid = int(reg.get("pmid", 43223375))
+    study_label = str(
+        reg.get("study_label")
+        or "Shahbazy 2026 — Mouse DC2.4 targeted MRMHR VACV thermostability curves (37-73 C, PXD058188)"
+    )
+
+    raw = pd.read_excel(fpath)
+    if raw.empty or "Peptide Sequence" not in raw.columns:
+        return empty_quantitative_ms_frame()
+
+    if "Is Decoy" in raw.columns:
+        raw = raw.loc[~raw["Is Decoy"].fillna(False).astype(bool)].copy()
+
+    pep = (
+        raw["Peptide Sequence"]
+        .astype("string")
+        .fillna("")
+        .str.strip()
+        .str.upper()
+        .str.replace(_NON_AA_RE, "", regex=True)
+    )
+    area = pd.to_numeric(raw["Total Area"], errors="coerce").astype("float64")
+    keep = pep.str.len().ge(5) & area.notna() & area.gt(0.0)
+    raw = raw.loc[keep].reset_index(drop=True)
+    pep = pep.loc[keep].reset_index(drop=True)
+    area = area.loc[keep].reset_index(drop=True)
+    if raw.empty:
+        return empty_quantitative_ms_frame()
+
+    rep_name = raw["Replicate Name"].astype("string").fillna("").str.strip()
+    is_swath = rep_name.str.upper().str.startswith("SWATH_")
+    ext_mrm = rep_name.str.extract(r"^(\d+)C_r(\d+)$", flags=re.IGNORECASE)
+    ext_sw = rep_name.str.extract(r"^SWATH_r(\d+)$", flags=re.IGNORECASE)
+    temp_s = pd.to_numeric(ext_mrm[0], errors="coerce").astype("float64")
+    temp_s = temp_s.where(~is_swath, 37.0)
+    rep_num = ext_mrm[1].where(~is_swath, ext_sw[0]).fillna("")
+    rep_s = "r" + rep_num.astype("string")
+    is_heated = (~is_swath) & temp_s.notna() & temp_s.gt(37.0)
+    temp_int_str = temp_s.fillna(37).astype(int).astype("string")
+
+    pname = (
+        raw["Protein Name"].astype("string").fillna("").str.strip()
+        if "Protein Name" in raw.columns
+        else pd.Series("", index=raw.index, dtype="string")
+    )
+    is_irt = pname.str.contains("biognosys|irt", case=False, regex=True) | pep.isin(
+        _BIOGNOSYS_IRT_PEPTIDES
+    )
+    mod_col = "Peptide Modified Sequence Unimod Ids"
+    mod_seq = (
+        raw[mod_col].astype("string").fillna("").str.strip() if mod_col in raw.columns else pep
+    )
+    mods_raw = mod_seq.where(mod_seq.ne(pep), "")
+    charge = (
+        pd.to_numeric(raw["Precursor Charge"], errors="coerce")
+        .astype("Int64")
+        .astype("string")
+        .fillna("")
+        if "Precursor Charge" in raw.columns
+        else pd.Series("", index=raw.index, dtype="string")
+    )
+    # Best Retention Time looks like '8.24+/-0.03' -> extract leading float
+    rt_raw = (
+        raw["Best Retention Time"]
+        .astype("string")
+        .fillna("")
+        .str.extract(r"([0-9]+(?:\.[0-9]+)?)")[0]
+        if "Best Retention Time" in raw.columns
+        else pd.Series(np.nan, index=raw.index, dtype="object")
+    )
+    rt_min = pd.to_numeric(rt_raw, errors="coerce").astype("float64")
+    rt_min = rt_min.where(rt_min >= 0.0, np.nan)
+    qval = (
+        pd.to_numeric(raw["Detection Q Value"], errors="coerce").astype("float64")
+        if "Detection Q Value" in raw.columns
+        else pd.Series(np.nan, index=raw.index, dtype="float64")
+    )
+    qval = qval.where((qval >= 0.0) & (qval <= 1.0), np.nan)
+
+    n_rows = len(raw)
+    row_nums = pd.Series(np.arange(1, n_rows + 1), dtype="string")
+    fname_s = (
+        raw["File Name"].astype("string").fillna("").str.strip()
+        if "File Name" in raw.columns
+        else rep_name
+    )
+    out = pd.DataFrame(
+        {
+            "measurement_id": "qms:dc24_2026:mrmhr:" + row_nums,
+            "dataset_id": "dc24_2026_mrmhr_thermostability",
+            "pmid": pmid,
+            "study_label": study_label,
+            "source_accession": "PXD058188",
+            "source_record_id": f"{fpath.name}:" + row_nums,
+            "source_file": fpath.name,
+            "source_locator": f"file={fpath.name};row=" + row_nums,
+            "sample_id": "dc24_2026:mrmhr:" + rep_name,
+            "sample_label": np.where(
+                is_swath,
+                "DC2.4 VACV 37C 10min " + rep_s + " (Skyline SWATH ref)",
+                "DC2.4 VACV MRMHR " + temp_int_str + "C 10min " + rep_s,
+            ),
+            "condition_id": np.where(
+                is_swath,
+                "dc24_mrmhr_swath_ref_37c",
+                "dc24_mrmhr_" + temp_int_str + "c",
+            ),
+            "control_condition_id": np.where(is_heated, "dc24_mrmhr_37c", ""),
+            "contrast_group_id": "dc24_2026_mrmhr_thermal_10min",
+            "biological_replicate": rep_s,
+            "technical_replicate": "",
+            "run_id": fname_s,
+            "organism_name": "Mus musculus",
+            "source_organism": np.where(is_irt, "Mus musculus", "Vaccinia virus"),
+            "mhc_species": "Mus musculus",
+            "cell_line_name": "DC2.4",
+            "source_tissue": "Murine C57BL/6 bone-marrow dendritic cell line",
+            "mhc_class": "I",
+            "mhc_allele_set": _DC24_H2_I,
+            "mhc_construct": "native_endogenous",
+            "measured_pool": "hla_class_i_pulsed_viral_peptides",
+            "extraction_method": "whole_cell_ip",
+            "quantification_method": "MRMHR_Skyline_targeted_area_thermal_gradient",
+            "peptide": pep,
+            "peptide_modifications_raw": mods_raw,
+            "parent_protein_raw": pname,
+            "precursor_charge": charge,
+            "quantity_kind": "area",
+            "quantitative_value": area,
+            "quantitative_raw": area.map(lambda v: f"{v:.6g}").astype("string"),
+            "value_status": "observed",
+            "measurement_unit": "peak_area",
+            "quantity_scale": "raw",
+            "normalization_method": "",
+            "eligibility_status": np.where(is_irt, "technical_standard_irt", "admitted"),
+            "source_conflict_note": "",
+            "instrument": "ZenoTOF 7600",
+            "fragmentation": "CID",
+            "acquisition_mode": np.where(is_swath, "ZenoSWATH", "MRMHR"),
+            "ion_mobility_mode": "none",
+            "alkylation_state": "unalkylated",
+            "fdr_tier": "unknown",
+            "prep_protocol": "acid_elution_ip",
+            "ip_antibody": "28-14-8S;Y-3",
+            "search_engine": "Skyline 22.2",
+            "processing_pathway": "exogenous_peptide_loading",
+            "perturbation_target": np.where(is_heated, "thermal_denaturation", ""),
+            "perturbation_mode": np.where(is_heated, "other", "none"),
+            "ms_id_evidence": "msms",
+            "quantification_level": "precursor",
+            "is_imputed": pd.Series(False, index=range(n_rows), dtype="boolean"),
+            "is_match_between_runs": pd.Series(False, index=range(n_rows), dtype="boolean"),
+            "identification_qvalue": qval,
+            "retention_time_min": rt_min,
+            "quant_metric": np.where(is_swath, "dia_fragment_area", "targeted_transition_area"),
+            "quant_evidence_type": np.where(is_swath, "dia_library_match", "targeted_transition"),
+            "temperature_c": temp_s,
+            "incubation_time_min": 10.0,
+        }
+    )
+    return _finalize_quantitative_frame(out)
+
+
+def parse_hla_ligand_atlas_2025_dia(source_dir: str | Path) -> pd.DataFrame:
+    """Parse HLA Ligand Atlas DIA (PMID 40887106 / PXD024837 + PXD024809) autopsy organs & JY dilutions (#1848)."""
+    root = Path(source_dir)
+    reg = load_quantitative_ms_registry().get("hla_ligand_atlas_2025_dia", {})
+    pmid = int(reg.get("pmid", 40887106))
+    study_label = str(
+        reg.get("study_label")
+        or "HLA Ligand Atlas DIA 2025 — Benign human autopsy organs & JY dilutions (OpenSWATH DIA, PXD024837/PXD024809)"
+    )
+
+    # Load DN12 full-haplotype first so overlapping runs with A02 retain DN12 rows cleanly.
+    file_order = (
+        ("AUT01-DN12_peptide_quantities.csv", "PXD024837;PMC12406853"),
+        ("A02_peptide_quantities.csv", "PXD024837;PMC12406853"),
+        ("Dilute_peptide_quantities.csv", "PXD024809;PMC12406853"),
+    )
+    seen_keys: set[tuple[str, str, str]] = set()
+    parts: list[pd.DataFrame] = []
+
+    for fname, accession in file_order:
+        fpath = root / fname
+        if not fpath.is_file():
+            continue
+        raw = pd.read_csv(
+            fpath,
+            sep="\t",
+            usecols=["run", "RT", "intensity", "peak_group_rank", "m_score", "sequence", "charge"],
+        )
+        if raw.empty:
+            continue
+        m_score = pd.to_numeric(raw["m_score"], errors="coerce").astype("float64")
+        pgr = pd.to_numeric(raw["peak_group_rank"], errors="coerce").astype("float64")
+        intensity = pd.to_numeric(raw["intensity"], errors="coerce").astype("float64")
+        # Require true OpenSWATH/PyProphet detection (drop TRIC unaligned/requantified NaN padding).
+        keep = m_score.notna() & pgr.notna() & intensity.notna() & intensity.gt(0.0)
+        raw = raw.loc[keep].reset_index(drop=True)
+        m_score = m_score.loc[keep].reset_index(drop=True)
+        intensity = intensity.loc[keep].reset_index(drop=True)
+        if raw.empty:
+            continue
+
+        run_s = raw["run"].astype("string").fillna("").str.strip()
+        seq_raw = raw["sequence"].astype("string").fillna("").str.strip()
+        chg_s = (
+            pd.to_numeric(raw["charge"], errors="coerce")
+            .astype("Int64")
+            .astype("string")
+            .fillna("")
+        )
+        # Deduplicate overlapping (run, sequence, charge) across DN12 & A02 exports.
+        dedup_mask: list[bool] = []
+        for r_tok, s_tok, c_tok in zip(
+            run_s.tolist(), seq_raw.tolist(), chg_s.tolist(), strict=True
+        ):
+            k = (r_tok, s_tok, c_tok)
+            if k in seen_keys:
+                dedup_mask.append(False)
+            else:
+                seen_keys.add(k)
+                dedup_mask.append(True)
+        if not any(dedup_mask):
+            continue
+        dm = pd.Series(dedup_mask, index=raw.index)
+        raw = raw.loc[dm].reset_index(drop=True)
+        run_s = run_s.loc[dm].reset_index(drop=True)
+        seq_raw = seq_raw.loc[dm].reset_index(drop=True)
+        chg_s = chg_s.loc[dm].reset_index(drop=True)
+        m_score = m_score.loc[dm].reset_index(drop=True)
+        intensity = intensity.loc[dm].reset_index(drop=True)
+
+        bare_pep = (
+            seq_raw.str.replace(r"\(UniMod:\d+\)", "", regex=True)
+            .str.upper()
+            .str.replace(_NON_AA_RE, "", regex=True)
+        )
+        valid_pep = bare_pep.str.len().ge(5)
+        raw = raw.loc[valid_pep].reset_index(drop=True)
+        run_s = run_s.loc[valid_pep].reset_index(drop=True)
+        seq_raw = seq_raw.loc[valid_pep].reset_index(drop=True)
+        chg_s = chg_s.loc[valid_pep].reset_index(drop=True)
+        m_score = m_score.loc[valid_pep].reset_index(drop=True)
+        intensity = intensity.loc[valid_pep].reset_index(drop=True)
+        bare_pep = bare_pep.loc[valid_pep].reset_index(drop=True)
+        if raw.empty:
+            continue
+
+        mods_raw = seq_raw.where(seq_raw.ne(bare_pep), "")
+        rt_min = pd.to_numeric(raw["RT"], errors="coerce").astype("float64") / 60.0
+        rt_min = rt_min.where(rt_min >= 0.0, np.nan)
+        qval = m_score.where((m_score >= 0.0) & (m_score <= 1.0), np.nan)
+
+        # Parse donor / organ / JY dilution metadata per unique run
+        run_meta: dict[str, tuple[str, str, str, str, str, str]] = {}
+        for r_tok in run_s.unique().tolist():
+            m_dn = re.search(r"(AUT01-DN\d+)_([A-Za-z]+)_W6-32.*DIA_#(\d+)", r_tok)
+            if m_dn:
+                donor = m_dn.group(1)
+                organ_raw = m_dn.group(2)
+                trep = f"tech{m_dn.group(3)}"
+                tissue = _HLA_ATLAS_TISSUE_MAP.get(organ_raw.lower(), organ_raw.lower())
+                alleles = _HLA_ATLAS_DONOR_ALLELES.get(donor, "")
+                cond = f"hla_atlas_dia_{donor.lower()}_{tissue}"
+                lbl = f"{donor} {tissue} W6/32 DIA {trep}"
+                run_meta[r_tok] = ("", tissue, alleles, cond, lbl, trep)
+            else:
+                m_jy = re.search(r"(Dilution[0-9\-]+)_([^_]+)_DIA#(\d+)", r_tok)
+                dil = m_jy.group(1) if m_jy else "dilution"
+                conc = m_jy.group(2) if m_jy else ""
+                trep = f"tech{m_jy.group(3)}" if m_jy else "tech1"
+                cond = f"hla_atlas_dia_jy_{dil.lower().replace('-', '_')}"
+                lbl = f"JY {dil} ({conc}) DIA {trep}"
+                run_meta[r_tok] = (
+                    "JY",
+                    "EBV-transformed B lymphoblastoid cell line",
+                    _JY_HLA1,
+                    cond,
+                    lbl,
+                    trep,
+                )
+
+        cell_s = run_s.map({k: v[0] for k, v in run_meta.items()}).astype("string")
+        tis_s = run_s.map({k: v[1] for k, v in run_meta.items()}).astype("string")
+        all_s = run_s.map({k: v[2] for k, v in run_meta.items()}).astype("string")
+        cond_s = run_s.map({k: v[3] for k, v in run_meta.items()}).astype("string")
+        lbl_s = run_s.map({k: v[4] for k, v in run_meta.items()}).astype("string")
+        trep_s = run_s.map({k: v[5] for k, v in run_meta.items()}).astype("string")
+
+        n_rows = len(raw)
+        row_nums = pd.Series(np.arange(1, n_rows + 1), dtype="string")
+        stem = Path(fname).stem.lower()
+        parts.append(
+            pd.DataFrame(
+                {
+                    "measurement_id": f"qms:hla_atlas_dia:{stem}:" + row_nums,
+                    "dataset_id": "hla_ligand_atlas_2025_dia",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": accession,
+                    "source_record_id": f"{fname}:" + row_nums,
+                    "source_file": fname,
+                    "source_locator": f"file={fname};row=" + row_nums,
+                    "sample_id": "hla_atlas_dia:" + run_s,
+                    "sample_label": lbl_s,
+                    "condition_id": cond_s,
+                    "control_condition_id": "",
+                    "contrast_group_id": "",
+                    "biological_replicate": "",
+                    "technical_replicate": trep_s,
+                    "run_id": run_s,
+                    "organism_name": "Homo sapiens",
+                    "source_organism": "Homo sapiens",
+                    "mhc_species": "Homo sapiens",
+                    "cell_line_name": cell_s,
+                    "source_tissue": tis_s,
+                    "mhc_class": "I",
+                    "mhc_allele_set": all_s,
+                    "mhc_construct": "native_endogenous",
+                    "measured_pool": "hla_class_i_elution",
+                    "extraction_method": "whole_cell_ip",
+                    "quantification_method": "OpenSWATH_PyProphet_DIA_intensity",
+                    "peptide": bare_pep,
+                    "peptide_modifications_raw": mods_raw,
+                    "parent_protein_raw": "",
+                    "precursor_charge": chg_s,
+                    "quantity_kind": "intensity",
+                    "quantitative_value": intensity,
+                    "quantitative_raw": intensity.map(lambda v: f"{v:.6g}").astype("string"),
+                    "value_status": "observed",
+                    "measurement_unit": "arbitrary_intensity",
+                    "quantity_scale": "raw",
+                    "normalization_method": "",
+                    "eligibility_status": np.where(
+                        bare_pep.isin(_BIOGNOSYS_IRT_PEPTIDES),
+                        "technical_standard_irt",
+                        "admitted",
+                    ),
+                    "source_conflict_note": "",
+                    "instrument": "Orbitrap Fusion Lumos",
+                    "fragmentation": "HCD",
+                    "acquisition_mode": "DIA",
+                    "ion_mobility_mode": "none",
+                    "alkylation_state": "unalkylated",
+                    "fdr_tier": "moderate_le_5pct",
+                    "prep_protocol": "acid_elution_ip",
+                    "ip_antibody": "W6/32",
+                    "search_engine": "OpenSWATH;PyProphet;TRIC",
+                    "processing_pathway": "endogenous_whole_cell",
+                    "perturbation_target": "",
+                    "perturbation_mode": "none",
+                    "ms_id_evidence": "msms",
+                    "quantification_level": "precursor",
+                    "is_imputed": pd.Series(False, index=range(n_rows), dtype="boolean"),
+                    "is_match_between_runs": pd.Series(False, index=range(n_rows), dtype="boolean"),
+                    "identification_qvalue": qval,
+                    "retention_time_min": rt_min,
+                    "quant_metric": "dia_precursor_quantity",
+                    "quant_evidence_type": "dia_library_match",
+                }
+            )
+        )
+
+    if not parts:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
+def parse_c1r_2023_dia_purcell(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Shahbazy 2023 (PMID 36796644 / PXD034539) C1R-A*02:01 & C1R-B*57:01 4-engine DIA benchmark (#1848)."""
+    root = Path(source_dir)
+    reg = load_quantitative_ms_registry().get("c1r_2023_dia_purcell", {})
+    pmid = int(reg.get("pmid", 36796644))
+    study_label = str(
+        reg.get("study_label")
+        or "Shahbazy 2023 — C1R-A*02:01 & C1R-B*57:01 multi-engine DIA benchmark & titration (PXD034539)"
+    )
+
+    parts: list[pd.DataFrame] = []
+    csv_specs = (
+        (
+            "ResultsSummary_C1R-A0201_DIA_analysis.csv",
+            "a0201_speclib",
+            "C1R-A*02:01",
+            _C1R_A0201_HLA1,
+        ),
+        (
+            "ResultsSummary_C1R-B5701_DIA_analysis.csv",
+            "b5701_speclib",
+            "C1R-B*57:01",
+            _C1R_B5701_HLA1,
+        ),
+        (
+            "summary_results_C1RA0201_againstHybridSpecLib.csv",
+            "a0201_hybrid",
+            "C1R-A*02:01",
+            _C1R_A0201_HLA1,
+        ),
+        (
+            "summary_results_C1RB5701_againstHybridSpecLib.csv",
+            "b5701_hybrid",
+            "C1R-B*57:01",
+            _C1R_B5701_HLA1,
+        ),
+    )
+
+    for fname, arm_slug, cell_line, allele_set in csv_specs:
+        fpath = root / fname
+        if not fpath.is_file():
+            continue
+        raw = pd.read_csv(fpath)
+        if raw.empty:
+            continue
+        pep_col = raw.columns[0]
+        peps = (
+            raw[pep_col]
+            .astype("string")
+            .fillna("")
+            .str.strip()
+            .str.upper()
+            .str.replace(_NON_AA_RE, "", regex=True)
+        )
+        for col in raw.columns[1:]:
+            col_s = str(col).strip()
+            m = re.match(r"^([rS]\d+)-(.+)$", col_s)
+            rep_s = m.group(1) if m else col_s
+            eng = m.group(2).strip() if m else "DIA"
+            vals = pd.to_numeric(raw[col], errors="coerce").fillna(0)
+            det = vals.eq(1) & peps.str.len().ge(5)
+            if not bool(det.any()):
+                continue
+            sub_peps = peps.loc[det].reset_index(drop=True)
+            n_obs = len(sub_peps)
+            row_nums = pd.Series(np.arange(1, n_obs + 1), dtype="string")
+            eng_slug = re.sub(r"[^a-z0-9]+", "", eng.lower())
+            parts.append(
+                pd.DataFrame(
+                    {
+                        "measurement_id": f"qms:c1r2023:{arm_slug}:{eng_slug}:{rep_s}:" + row_nums,
+                        "dataset_id": "c1r_2023_dia_purcell",
+                        "pmid": pmid,
+                        "study_label": study_label,
+                        "source_accession": "PXD034539;PMC10060114",
+                        "source_record_id": f"{fname}:{col_s}:" + row_nums,
+                        "source_file": fname,
+                        "source_locator": f"file={fname};col={col_s};idx=" + row_nums,
+                        "sample_id": f"c1r2023:{arm_slug}:{eng_slug}:{rep_s}",
+                        "sample_label": f"{cell_line} DIA {arm_slug} {eng} {rep_s}",
+                        "condition_id": f"c1r2023_{arm_slug}_{eng_slug}",
+                        "control_condition_id": "",
+                        "contrast_group_id": "",
+                        "biological_replicate": rep_s,
+                        "technical_replicate": "",
+                        "run_id": f"{arm_slug}_{eng_slug}_{rep_s}",
+                        "organism_name": "Homo sapiens",
+                        "source_organism": "Homo sapiens",
+                        "mhc_species": "Homo sapiens",
+                        "cell_line_name": cell_line,
+                        "source_tissue": "EBV-transformed B lymphoblastoid cell line",
+                        "mhc_class": "I",
+                        "mhc_allele_set": allele_set,
+                        "mhc_construct": "mhc_transfectant",
+                        "measured_pool": "hla_class_i_elution",
+                        "extraction_method": "whole_cell_ip",
+                        "quantification_method": "DIA_multi_engine_binary_detection_benchmark",
+                        "peptide": sub_peps,
+                        "peptide_modifications_raw": "",
+                        "parent_protein_raw": "",
+                        "precursor_charge": "",
+                        "quantity_kind": "other",
+                        "quantitative_value": 1.0,
+                        "quantitative_raw": "1",
+                        "value_status": "observed",
+                        "measurement_unit": "relative_abundance",
+                        "quantity_scale": "relative",
+                        "normalization_method": "",
+                        "eligibility_status": np.where(
+                            sub_peps.isin(_BIOGNOSYS_IRT_PEPTIDES),
+                            "technical_standard_irt",
+                            "admitted",
+                        ),
+                        "source_conflict_note": "",
+                        "instrument": "Q Exactive Plus",
+                        "fragmentation": "HCD",
+                        "acquisition_mode": "DIA",
+                        "ion_mobility_mode": "none",
+                        "alkylation_state": "unalkylated",
+                        "fdr_tier": "strict_le_1pct",
+                        "prep_protocol": "acid_elution_ip",
+                        "ip_antibody": "W6/32",
+                        "search_engine": eng,
+                        "processing_pathway": "endogenous_whole_cell",
+                        "perturbation_target": "",
+                        "perturbation_mode": "none",
+                        "ms_id_evidence": "msms",
+                        "quantification_level": "peptide",
+                        "is_imputed": pd.Series(False, index=range(n_obs), dtype="boolean"),
+                        "is_match_between_runs": pd.Series(
+                            False, index=range(n_obs), dtype="boolean"
+                        ),
+                        "quant_metric": "unknown",
+                        "quant_evidence_type": "dia_library_match",
+                    }
+                )
+            )
+
+    tit_path = root / "ResultsSummary_TitrationData_C1R-B5701_DIA_analysis.xlsx"
+    if tit_path.is_file():
+        sheets = pd.read_excel(tit_path, sheet_name=None)
+        for sheet_name, raw in sheets.items():
+            eng = "PEAKS" if str(sheet_name).strip().upper() == "PEKAS" else str(sheet_name).strip()
+            eng_slug = re.sub(r"[^a-z0-9]+", "", eng.lower())
+            if raw.empty:
+                continue
+            pep_col = raw.columns[0]
+            peps = (
+                raw[pep_col]
+                .astype("string")
+                .fillna("")
+                .str.strip()
+                .str.upper()
+                .str.replace(_NON_AA_RE, "", regex=True)
+            )
+            for col in raw.columns[1:]:
+                col_s = str(col).strip()
+                m = re.match(r"^(DF[0-9\-]+)_r(\d+)$", col_s)
+                dil_tok = m.group(1) if m else col_s
+                rep_s = f"r{m.group(2)}" if m else "r1"
+                vals = pd.to_numeric(raw[col], errors="coerce").fillna(0)
+                det = vals.eq(1) & peps.str.len().ge(5)
+                if not bool(det.any()):
+                    continue
+                sub_peps = peps.loc[det].reset_index(drop=True)
+                n_obs = len(sub_peps)
+                row_nums = pd.Series(np.arange(1, n_obs + 1), dtype="string")
+                dil_slug = dil_tok.lower().replace("-", "_")
+                parts.append(
+                    pd.DataFrame(
+                        {
+                            "measurement_id": (
+                                f"qms:c1r2023:titration:{eng_slug}:{dil_slug}:{rep_s}:" + row_nums
+                            ),
+                            "dataset_id": "c1r_2023_dia_purcell",
+                            "pmid": pmid,
+                            "study_label": study_label,
+                            "source_accession": "PXD034539;PMC10060114",
+                            "source_record_id": f"{tit_path.name}:{sheet_name}:{col_s}:" + row_nums,
+                            "source_file": tit_path.name,
+                            "source_locator": (
+                                f"file={tit_path.name};sheet={sheet_name};col={col_s};idx="
+                                + row_nums
+                            ),
+                            "sample_id": f"c1r2023:titration:{eng_slug}:{dil_slug}:{rep_s}",
+                            "sample_label": f"C1R-B*57:01 DIA titration {dil_tok} {eng} {rep_s}",
+                            "condition_id": f"c1r2023_b5701_titration_{eng_slug}_{dil_slug}",
+                            "control_condition_id": "",
+                            "contrast_group_id": "",
+                            "biological_replicate": rep_s,
+                            "technical_replicate": "",
+                            "run_id": f"titration_{eng_slug}_{dil_slug}_{rep_s}",
+                            "organism_name": "Homo sapiens",
+                            "source_organism": "Homo sapiens",
+                            "mhc_species": "Homo sapiens",
+                            "cell_line_name": "C1R-B*57:01",
+                            "source_tissue": "EBV-transformed B lymphoblastoid cell line",
+                            "mhc_class": "I",
+                            "mhc_allele_set": _C1R_B5701_HLA1,
+                            "mhc_construct": "mhc_transfectant",
+                            "measured_pool": "hla_class_i_elution",
+                            "extraction_method": "whole_cell_ip",
+                            "quantification_method": "DIA_multi_engine_binary_detection_benchmark",
+                            "peptide": sub_peps,
+                            "peptide_modifications_raw": "",
+                            "parent_protein_raw": "",
+                            "precursor_charge": "",
+                            "quantity_kind": "other",
+                            "quantitative_value": 1.0,
+                            "quantitative_raw": "1",
+                            "value_status": "observed",
+                            "measurement_unit": "relative_abundance",
+                            "quantity_scale": "relative",
+                            "normalization_method": "",
+                            "eligibility_status": np.where(
+                                sub_peps.isin(_BIOGNOSYS_IRT_PEPTIDES),
+                                "technical_standard_irt",
+                                "admitted",
+                            ),
+                            "source_conflict_note": "",
+                            "instrument": "Q Exactive Plus",
+                            "fragmentation": "HCD",
+                            "acquisition_mode": "DIA",
+                            "ion_mobility_mode": "none",
+                            "alkylation_state": "unalkylated",
+                            "fdr_tier": "strict_le_1pct",
+                            "prep_protocol": "acid_elution_ip",
+                            "ip_antibody": "W6/32",
+                            "search_engine": eng,
+                            "processing_pathway": "endogenous_whole_cell",
+                            "perturbation_target": "",
+                            "perturbation_mode": "none",
+                            "ms_id_evidence": "msms",
+                            "quantification_level": "peptide",
+                            "is_imputed": pd.Series(False, index=range(n_obs), dtype="boolean"),
+                            "is_match_between_runs": pd.Series(
+                                False, index=range(n_obs), dtype="boolean"
+                            ),
+                            "quant_metric": "unknown",
+                            "quant_evidence_type": "dia_library_match",
+                        }
+                    )
+                )
+
+    if not parts:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
+def parse_santambrogio_2021_mouse_iab_dia(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Clement/Santambrogio 2021 (PMID 33725478 / PXD023581) mouse spleen H2-IAb DIA mzid.gz (#1848)."""
+    import gzip
+    import xml.etree.ElementTree as ET
+
+    root = Path(source_dir)
+    reg = load_quantitative_ms_registry().get("santambrogio_2021_mouse_iab_dia", {})
+    pmid = int(reg.get("pmid", 33725478))
+    study_label = str(
+        reg.get("study_label")
+        or "Clement/Santambrogio 2021 — Mouse C57BL/6 vs Ob/Ob spleen H2-IAb MHC-II DIA (PXD023581)"
+    )
+
+    records: list[dict[str, Any]] = []
+    for fpath in sorted(root.glob("*.mzid.gz")):
+        fname = fpath.name
+        m = re.match(r"peptides_(Control_BL6|OB_OB)_DIA_Rep(\d+)\.mzid\.gz$", fname, re.IGNORECASE)
+        if not m:
+            continue
+        is_ob = m.group(1).upper() == "OB_OB"
+        rep_s = f"Rep{m.group(2)}"
+        run_slug = f"{'ob_ob' if is_ob else 'bl6_ctrl'}_dia_{rep_s.lower()}"
+
+        with gzip.open(fpath, "rb") as fh:
+            tree_root = ET.parse(fh).getroot()
+        ns_uri = tree_root.tag.split("}")[0].strip("{") if "}" in tree_root.tag else ""
+        ns = {"m": ns_uri} if ns_uri else {}
+        p_tag = "m:" if ns else ""
+
+        pep_map: dict[str, tuple[str, str]] = {}
+        for p_el in tree_root.findall(f".//{p_tag}SequenceCollection/{p_tag}Peptide", ns):
+            pid = p_el.attrib.get("id", "")
+            seq_el = p_el.find(f"{p_tag}PeptideSequence", ns)
+            seq = (
+                _NON_AA_RE.sub("", (seq_el.text or "").strip().upper())
+                if seq_el is not None
+                else ""
+            )
+            if len(seq) < 5:
+                continue
+            mod_parts: list[str] = []
+            for mod_el in p_el.findall(f"{p_tag}Modification", ns):
+                loc = mod_el.attrib.get("location", "")
+                res = mod_el.attrib.get("residues", "")
+                delta = mod_el.attrib.get("monoisotopicMassDelta", "")
+                cv = mod_el.find(f"{p_tag}cvParam", ns)
+                cv_name = cv.attrib.get("name", "") if cv is not None else ""
+                if cv_name:
+                    mod_parts.append(f"{cv_name} ({res or loc})")
+                elif delta:
+                    mod_parts.append(f"{loc}{res}({delta})")
+            pep_map[pid] = (seq, ";".join(mod_parts))
+
+        ev_to_prot: dict[str, str] = {}
+        for ev_el in tree_root.findall(f".//{p_tag}SequenceCollection/{p_tag}PeptideEvidence", ns):
+            ev_id = ev_el.attrib.get("id", "")
+            if ev_el.attrib.get("isDecoy", "false").lower() == "true":
+                ev_to_prot[ev_id] = "__DECOY__"
+            else:
+                ev_to_prot[ev_id] = ev_el.attrib.get("dBSequence_ref", "").replace(
+                    "DBSEQUENCE_", ""
+                )
+
+        agg: dict[tuple[str, str, str], tuple[int, str]] = {}
+        for sii in tree_root.findall(f".//{p_tag}SpectrumIdentificationItem", ns):
+            if sii.attrib.get("passThreshold", "true").lower() != "true":
+                continue
+            pref = sii.attrib.get("peptide_ref", "")
+            if pref not in pep_map:
+                continue
+            prots: list[str] = []
+            is_decoy = False
+            for eref in sii.findall(f"{p_tag}PeptideEvidenceRef", ns):
+                ref_id = eref.attrib.get("peptideEvidence_ref", "")
+                p_val = ev_to_prot.get(ref_id, "")
+                if p_val == "__DECOY__":
+                    is_decoy = True
+                elif p_val:
+                    prots.append(p_val)
+            if is_decoy:
+                continue
+            seq, mods_raw = pep_map[pref]
+            chg = sii.attrib.get("chargeState", "").strip()
+            k = (seq, mods_raw, chg)
+            prev_n, prev_prot = agg.get(k, (0, ""))
+            agg[k] = (prev_n + 1, prev_prot or (";".join(dict.fromkeys(prots))[:200]))
+
+        for idx, ((seq, mods_raw, chg), (n_psms, prot)) in enumerate(sorted(agg.items()), start=1):
+            records.append(
+                {
+                    "measurement_id": f"qms:santambrogio2021:{run_slug}:{idx}",
+                    "dataset_id": "santambrogio_2021_mouse_iab_dia",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": "PXD023581;PMC8046741",
+                    "source_record_id": f"{fname}:{idx}",
+                    "source_file": fname,
+                    "source_locator": f"file={fname};group={idx}",
+                    "sample_id": f"santambrogio2021:{run_slug}",
+                    "sample_label": (
+                        f"Mouse {'Ob/Ob' if is_ob else 'C57BL/6 control'} spleen H2-IAb DIA {rep_s}"
+                    ),
+                    "condition_id": (
+                        "santambrogio_2021_ob_ob" if is_ob else "santambrogio_2021_bl6_control"
+                    ),
+                    "control_condition_id": "santambrogio_2021_bl6_control" if is_ob else "",
+                    "contrast_group_id": "santambrogio_2021_ob_ob_vs_bl6",
+                    "biological_replicate": rep_s,
+                    "technical_replicate": "",
+                    "run_id": run_slug,
+                    "organism_name": "Mus musculus",
+                    "source_organism": "Mus musculus",
+                    "mhc_species": "Mus musculus",
+                    "cell_line_name": "",
+                    "source_tissue": "spleen",
+                    "mhc_class": "II",
+                    "mhc_allele_set": "H2-IAb",
+                    "mhc_construct": "native_endogenous",
+                    "measured_pool": "hla_class_ii_elution",
+                    "extraction_method": "whole_cell_ip",
+                    "quantification_method": "DIA_PEAKS_mzid_psm_count",
+                    "peptide": seq,
+                    "peptide_modifications_raw": mods_raw,
+                    "parent_protein_raw": prot,
+                    "precursor_charge": chg,
+                    "quantity_kind": "psm_count",
+                    "quantitative_value": float(n_psms),
+                    "quantitative_raw": str(n_psms),
+                    "value_status": "observed",
+                    "measurement_unit": "psm_count",
+                    "quantity_scale": "raw",
+                    "normalization_method": "",
+                    "eligibility_status": "admitted",
+                    "source_conflict_note": "",
+                    "instrument": "Q Exactive HF",
+                    "fragmentation": "HCD",
+                    "acquisition_mode": "DIA",
+                    "ion_mobility_mode": "none",
+                    "alkylation_state": "alkylated",
+                    "fdr_tier": "strict_le_1pct",
+                    "prep_protocol": "acid_elution_ip",
+                    "ip_antibody": "M5/114",
+                    "search_engine": "PEAKS Studio 10.5",
+                    "processing_pathway": "endogenous_whole_cell",
+                    "perturbation_target": "Lep" if is_ob else "",
+                    "perturbation_mode": "loss_of_function" if is_ob else "none",
+                    "ms_id_evidence": "msms",
+                    "quantification_level": "precursor",
+                    "is_imputed": False,
+                    "is_match_between_runs": False,
+                    "n_supporting_psms": n_psms,
+                    "quant_metric": "psm_count",
+                    "quant_evidence_type": "dia_library_match",
+                }
+            )
+
+    if not records:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.DataFrame(records))
+
+
+def parse_excedion_2025_ethcd_hla(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Excedion 2025 (PMID 40812732 / PXD064573) Orbitrap Excedion Pro EThcD vs HCD PSMs (#1848)."""
+    root = Path(source_dir)
+    reg = load_quantitative_ms_registry().get("excedion_2025_ethcd_hla", {})
+    pmid = int(reg.get("pmid", 40812732))
+    study_label = str(
+        reg.get("study_label")
+        or "Excedion 2025 — Orbitrap Excedion Pro paired EThcD vs HCD HLA-I on JY, GR, Jurkat (PXD064573)"
+    )
+
+    line_meta: dict[str, tuple[str, str, str]] = {
+        "jy": ("JY", "EBV-transformed B lymphoblastoid cell line", _JY_HLA1),
+        "gr": ("GR", "EBV-transformed B lymphoblastoid cell line", _GR_HLA1),
+        "jurkat": ("Jurkat", "T-cell acute lymphoblastic leukemia", _JURKAT_HLA1),
+    }
+
+    parts: list[pd.DataFrame] = []
+    wb_specs = (
+        ("Immunopeptidomics_data.xlsx", "main", 60.0),
+        ("Immunopeptidomics_PTMs_data.xlsx", "ptm", 600_000.0),
+    )
+    for fname, tag, rt_divisor in wb_specs:
+        fpath = root / fname
+        if not fpath.is_file():
+            continue
+        raw = pd.read_excel(
+            fpath,
+            usecols=[
+                "Spectrum File",
+                "Peptide",
+                "Charge",
+                "Retention",
+                "Assigned Modifications",
+                "Protein",
+            ],
+        )
+        if raw.empty:
+            continue
+        pep = (
+            raw["Peptide"]
+            .astype("string")
+            .fillna("")
+            .str.strip()
+            .str.upper()
+            .str.replace(_NON_AA_RE, "", regex=True)
+        )
+        valid = pep.str.len().ge(5)
+        raw = raw.loc[valid].reset_index(drop=True)
+        pep = pep.loc[valid].reset_index(drop=True)
+        if raw.empty:
+            continue
+
+        sf_base = (
+            raw["Spectrum File"]
+            .astype("string")
+            .fillna("")
+            .map(lambda s: Path(str(s).replace("\\", "/")).name)
+        )
+        mods = raw["Assigned Modifications"].astype("string").fillna("").str.strip()
+        chg = (
+            pd.to_numeric(raw["Charge"], errors="coerce")
+            .astype("Int64")
+            .astype("string")
+            .fillna("")
+        )
+        rt_min = pd.to_numeric(raw["Retention"], errors="coerce").astype("float64") / rt_divisor
+        rt_min = rt_min.where(rt_min >= 0.0, np.nan)
+        prot = raw["Protein"].astype("string").fillna("").str.strip()
+
+        work = pd.DataFrame(
+            {
+                "sf": sf_base,
+                "pep": pep,
+                "mods": mods,
+                "chg": chg,
+                "rt": rt_min,
+                "prot": prot,
+            }
+        )
+        agg = (
+            work.groupby(["sf", "pep", "mods", "chg"], sort=False, as_index=False)
+            .agg(
+                n_psms=("pep", "size"),
+                rt_med=("rt", "median"),
+                prot_first=("prot", "first"),
+            )
+            .reset_index(drop=True)
+        )
+
+        run_info: dict[str, tuple[str, str, str, str, str, str]] = {}
+        for sf in agg["sf"].unique().tolist():
+            low = sf.lower()
+            is_ethcd = "etd-sa30" in low or "ethcd" in low
+            frag = "EThcD" if is_ethcd else "HCD"
+            method_gen = "old" if "_old_" in low else "new"
+            if "jurkat" in low:
+                lk = "jurkat"
+            elif "gr-sample" in low or "_gr_" in low:
+                lk = "gr"
+            else:
+                lk = "jy"
+            m_rep = re.search(r"sample_0?(\d+)", low)
+            rep_s = f"R{m_rep.group(1)}" if m_rep else "R1"
+            run_info[sf] = (
+                lk,
+                frag,
+                method_gen,
+                rep_s,
+                Path(sf).stem,
+                f"{lk}_{method_gen}_{frag.lower()}_{rep_s}",
+            )
+
+        lk_s = agg["sf"].map({k: v[0] for k, v in run_info.items()})
+        frag_s = agg["sf"].map({k: v[1] for k, v in run_info.items()}).astype("string")
+        gen_s = agg["sf"].map({k: v[2] for k, v in run_info.items()}).astype("string")
+        rep_s = agg["sf"].map({k: v[3] for k, v in run_info.items()}).astype("string")
+        run_s = agg["sf"].map({k: v[4] for k, v in run_info.items()}).astype("string")
+        cell_s = lk_s.map({k: v[0] for k, v in line_meta.items()}).astype("string")
+        tis_s = lk_s.map({k: v[1] for k, v in line_meta.items()}).astype("string")
+        all_s = lk_s.map({k: v[2] for k, v in line_meta.items()}).astype("string")
+        is_eth = frag_s.eq("EThcD")
+
+        cond_base = "excedion2025_" + tag + "_" + lk_s.astype("string") + "_" + gen_s
+        cond_s = cond_base + "_" + frag_s.str.lower()
+        ctrl_s = pd.Series(np.where(is_eth, cond_base + "_hcd", ""), dtype="string")
+        n_rows = len(agg)
+        row_nums = pd.Series(np.arange(1, n_rows + 1), dtype="string")
+        npsms_s = agg["n_psms"].astype("Int64")
+
+        parts.append(
+            pd.DataFrame(
+                {
+                    "measurement_id": f"qms:excedion2025:{tag}:" + row_nums,
+                    "dataset_id": "excedion_2025_ethcd_hla",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": "PXD064573",
+                    "source_record_id": f"{fname}:" + row_nums,
+                    "source_file": fname,
+                    "source_locator": f"file={fname};group=" + row_nums,
+                    "sample_id": f"excedion2025:{tag}:" + run_s,
+                    "sample_label": cell_s
+                    + " "
+                    + frag_s
+                    + " ("
+                    + gen_s
+                    + ", "
+                    + tag
+                    + ") "
+                    + rep_s,
+                    "condition_id": cond_s,
+                    "control_condition_id": ctrl_s,
+                    "contrast_group_id": cond_base + "_ethcd_vs_hcd",
+                    "biological_replicate": rep_s,
+                    "technical_replicate": rep_s,
+                    "run_id": run_s,
+                    "organism_name": "Homo sapiens",
+                    "source_organism": "Homo sapiens",
+                    "mhc_species": "Homo sapiens",
+                    "cell_line_name": cell_s,
+                    "source_tissue": tis_s,
+                    "mhc_class": "I",
+                    "mhc_allele_set": all_s,
+                    "mhc_construct": "native_endogenous",
+                    "measured_pool": "hla_class_i_elution",
+                    "extraction_method": "whole_cell_ip",
+                    "quantification_method": "FragPipe_PSM_count_EThcD_vs_HCD",
+                    "peptide": agg["pep"],
+                    "peptide_modifications_raw": agg["mods"],
+                    "parent_protein_raw": agg["prot_first"],
+                    "precursor_charge": agg["chg"],
+                    "quantity_kind": "psm_count",
+                    "quantitative_value": agg["n_psms"].astype("float64"),
+                    "quantitative_raw": npsms_s.astype("string"),
+                    "value_status": "observed",
+                    "measurement_unit": "psm_count",
+                    "quantity_scale": "raw",
+                    "normalization_method": "",
+                    "eligibility_status": "admitted",
+                    "source_conflict_note": "",
+                    "instrument": "Orbitrap Excedion Pro",
+                    "fragmentation": frag_s,
+                    "acquisition_mode": "DDA",
+                    "ion_mobility_mode": "none",
+                    "alkylation_state": "open_cysteinylation",
+                    "fdr_tier": "strict_le_1pct",
+                    "prep_protocol": "acid_elution_ip",
+                    "ip_antibody": "W6/32",
+                    "search_engine": "FragPipe 22.0;MSFragger",
+                    "processing_pathway": "endogenous_whole_cell",
+                    "perturbation_target": np.where(is_eth, "fragmentation_ethcd", ""),
+                    "perturbation_mode": np.where(is_eth, "other", "none"),
+                    "ms_id_evidence": "msms",
+                    "quantification_level": "precursor",
+                    "is_imputed": pd.Series(False, index=range(n_rows), dtype="boolean"),
+                    "is_match_between_runs": pd.Series(False, index=range(n_rows), dtype="boolean"),
+                    "n_supporting_psms": npsms_s,
+                    "retention_time_min": agg["rt_med"].astype("float64"),
+                    "quant_metric": "psm_count",
+                    "quant_evidence_type": "msms_direct",
+                }
+            )
+        )
+
+    if not parts:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
+def parse_panc1_2025_zenoswath_brp(source_dir: str | Path) -> pd.DataFrame:
+    """Parse PANC-1 2025 (PMID 40639727 / PXD054360 + PXD054417) ZenoSWATH-DIA vs DDA & bRP library (#1848)."""
+    root = Path(source_dir)
+    reg = load_quantitative_ms_registry().get("panc1_2025_zenoswath_brp", {})
+    pmid = int(reg.get("pmid", 40639727))
+    study_label = str(
+        reg.get("study_label")
+        or "PANC-1 2025 — ZenoSWATH-DIA vs DDA low-input (± IFN-gamma) & bRP library (PXD054360/PXD054417)"
+    )
+    parts: list[pd.DataFrame] = []
+
+    # 1. 18 low-input ZenoSWATH-DIA runs (DIA-NN report)
+    dia_path = root / "Panc1_HLAp_Small_DIA_DIANN_main_Report.tsv"
+    if dia_path.is_file():
+        raw = pd.read_csv(
+            dia_path,
+            sep="\t",
+            usecols=[
+                "Run",
+                "Protein.Ids",
+                "Genes",
+                "Modified.Sequence",
+                "Stripped.Sequence",
+                "Precursor.Charge",
+                "Q.Value",
+                "PEP",
+                "Precursor.Quantity",
+                "RT",
+                "iRT",
+                "Predicted.iRT",
+            ],
+        )
+        if not raw.empty:
+            pep = (
+                raw["Stripped.Sequence"]
+                .astype("string")
+                .fillna("")
+                .str.strip()
+                .str.upper()
+                .str.replace(_NON_AA_RE, "", regex=True)
+            )
+            qty = pd.to_numeric(raw["Precursor.Quantity"], errors="coerce").astype("float64")
+            qval = pd.to_numeric(raw["Q.Value"], errors="coerce").astype("float64")
+            keep = pep.str.len().ge(5) & qty.notna() & qty.gt(0.0) & (qval.isna() | qval.le(0.01))
+            raw = raw.loc[keep].reset_index(drop=True)
+            pep = pep.loc[keep].reset_index(drop=True)
+            qty = qty.loc[keep].reset_index(drop=True)
+            qval = qval.loc[keep].reset_index(drop=True)
+            if not raw.empty:
+                run_s = raw["Run"].astype("string").fillna("").str.strip()
+                ext = run_s.str.extract(r"_(0h|72h)_(1e6|5e6|1e7)_r(\d+)", flags=re.IGNORECASE)
+                tp_s = ext[0].fillna("0h").str.lower().astype("string")
+                cells_s = ext[1].fillna("1e7").str.lower().astype("string")
+                rep_s = "r" + ext[2].fillna("1").astype("string")
+                is_ifng = tp_s.eq("72h")
+
+                pids = raw["Protein.Ids"].astype("string").fillna("").str.strip()
+                genes = raw["Genes"].astype("string").fillna("").str.strip()
+                is_irt = pids.str.contains("biognosys|irt", case=False, regex=True) | pep.isin(
+                    _BIOGNOSYS_IRT_PEPTIDES
+                )
+                mod_seq = raw["Modified.Sequence"].astype("string").fillna("").str.strip()
+                mods_raw = mod_seq.where(mod_seq.ne(pep), "")
+                charge = (
+                    pd.to_numeric(raw["Precursor.Charge"], errors="coerce")
+                    .astype("Int64")
+                    .astype("string")
+                    .fillna("")
+                )
+                pep_err = pd.to_numeric(raw["PEP"], errors="coerce").astype("float64")
+                pep_err = pep_err.where((pep_err >= 0.0) & (pep_err <= 1.0), np.nan)
+                rt_min = pd.to_numeric(raw["RT"], errors="coerce").astype("float64")
+                rt_min = rt_min.where(rt_min >= 0.0, np.nan)
+                irt_v = pd.to_numeric(raw["iRT"], errors="coerce").astype("float64")
+                irt_p = pd.to_numeric(raw["Predicted.iRT"], errors="coerce").astype("float64")
+
+                n_rows = len(raw)
+                row_nums = pd.Series(np.arange(1, n_rows + 1), dtype="string")
+                parts.append(
+                    pd.DataFrame(
+                        {
+                            "measurement_id": "qms:panc1_2025:zenoswath:" + row_nums,
+                            "dataset_id": "panc1_2025_zenoswath_brp",
+                            "pmid": pmid,
+                            "study_label": study_label,
+                            "source_accession": "PXD054417",
+                            "source_record_id": f"{dia_path.name}:" + row_nums,
+                            "source_file": dia_path.name,
+                            "source_locator": f"file={dia_path.name};row=" + row_nums,
+                            "sample_id": "panc1_2025:zenoswath:"
+                            + tp_s
+                            + "_"
+                            + cells_s
+                            + "_"
+                            + rep_s,
+                            # Acquisition-agnostic sample_label for exact dia_vs_dda pairing (#1852)
+                            "sample_label": "PANC-1 " + tp_s + " " + cells_s,
+                            "condition_id": "panc1_2025_zenoswath_" + tp_s + "_" + cells_s,
+                            "control_condition_id": np.where(
+                                is_ifng, "panc1_2025_zenoswath_0h_" + cells_s, ""
+                            ),
+                            "contrast_group_id": "panc1_2025_zenoswath_ifng_" + cells_s,
+                            "biological_replicate": rep_s,
+                            "technical_replicate": "",
+                            "run_id": run_s,
+                            "organism_name": "Homo sapiens",
+                            "source_organism": "Homo sapiens",
+                            "mhc_species": "Homo sapiens",
+                            "cell_line_name": "PANC-1",
+                            "source_tissue": "Pancreatic ductal adenocarcinoma",
+                            "mhc_class": "I",
+                            "mhc_allele_set": _PANC1_HLA1,
+                            "mhc_construct": "native_endogenous",
+                            "measured_pool": "hla_class_i_elution",
+                            "extraction_method": "whole_cell_ip",
+                            "quantification_method": "ZenoSWATH_DIA_vs_DDA_and_bRP_library",
+                            "peptide": pep,
+                            "peptide_modifications_raw": mods_raw,
+                            "parent_protein_raw": pids.where(
+                                genes.eq(""), pids + " (" + genes + ")"
+                            ),
+                            "precursor_charge": charge,
+                            "quantity_kind": "intensity",
+                            "quantitative_value": qty,
+                            "quantitative_raw": qty.map(lambda v: f"{v:.6g}").astype("string"),
+                            "value_status": "observed",
+                            "measurement_unit": "arbitrary_intensity",
+                            "quantity_scale": "raw",
+                            "normalization_method": "",
+                            "eligibility_status": np.where(
+                                is_irt, "technical_standard_irt", "admitted"
+                            ),
+                            "source_conflict_note": "",
+                            "instrument": "ZenoTOF 7600",
+                            "fragmentation": "CID",
+                            "acquisition_mode": "ZenoSWATH",
+                            "ion_mobility_mode": "none",
+                            "alkylation_state": "unalkylated",
+                            "fdr_tier": "strict_le_1pct",
+                            "prep_protocol": "acid_elution_ip",
+                            "ip_antibody": "W6/32",
+                            "search_engine": "DIA-NN",
+                            "processing_pathway": "endogenous_whole_cell",
+                            "perturbation_target": np.where(is_ifng, "IFNG", ""),
+                            "perturbation_mode": np.where(is_ifng, "cytokine", "none"),
+                            "ms_id_evidence": "msms",
+                            "quantification_level": "precursor",
+                            "is_imputed": pd.Series(False, index=range(n_rows), dtype="boolean"),
+                            "is_match_between_runs": pd.Series(
+                                False, index=range(n_rows), dtype="boolean"
+                            ),
+                            "identification_qvalue": qval,
+                            "identification_pep": pep_err,
+                            "retention_time_min": rt_min,
+                            "irt": irt_v,
+                            "irt_predicted": irt_p,
+                            "quant_metric": "dia_precursor_quantity",
+                            "quant_evidence_type": "dia_library_match",
+                        }
+                    )
+                )
+
+    # 2. 18 matched low-input DDA runs (FragPipe combined_peptide_output)
+    dda_path = root / "Panc1_HLAp_Small_input_DDA_FragPipe_combined_peptide_output.tsv"
+    if dda_path.is_file():
+        raw = pd.read_csv(dda_path, sep="\t")
+        if not raw.empty and "Peptide Sequence" in raw.columns:
+            peps = (
+                raw["Peptide Sequence"]
+                .astype("string")
+                .fillna("")
+                .str.strip()
+                .str.upper()
+                .str.replace(_NON_AA_RE, "", regex=True)
+            )
+            prot = (
+                raw["Protein ID"].astype("string").fillna("").str.strip()
+                if "Protein ID" in raw.columns
+                else pd.Series("", index=raw.index, dtype="string")
+            )
+            gene = (
+                raw["Gene"].astype("string").fillna("").str.strip()
+                if "Gene" in raw.columns
+                else pd.Series("", index=raw.index, dtype="string")
+            )
+            parent = prot.where(gene.eq(""), prot + " (" + gene + ")")
+            chgs = (
+                raw["Charges"].astype("string").fillna("").str.split(",").str[0].str.strip()
+                if "Charges" in raw.columns
+                else pd.Series("", index=raw.index, dtype="string")
+            )
+            int_cols = [
+                c
+                for c in raw.columns
+                if str(c).endswith(" Intensity") and not str(c).endswith(" MaxLFQ Intensity")
+            ]
+            for col in int_cols:
+                arm_tok = str(col)[: -len(" Intensity")].strip()
+                m = re.match(r"^(0h|72h)_(1e6|5e6|1e7)_(\d+)$", arm_tok, re.IGNORECASE)
+                if not m:
+                    continue
+                tp = m.group(1).lower()
+                cells = m.group(2).lower()
+                rep_s = f"r{m.group(3)}"
+                is_ifng = tp == "72h"
+                qty = pd.to_numeric(raw[col], errors="coerce").astype("float64")
+                sc_col = f"{arm_tok} Spectral Count"
+                mt_col = f"{arm_tok} Match Type"
+                sc = (
+                    pd.to_numeric(raw[sc_col], errors="coerce").astype("Int64")
+                    if sc_col in raw.columns
+                    else pd.Series(pd.NA, index=raw.index, dtype="Int64")
+                )
+                mt = (
+                    raw[mt_col].astype("string").fillna("")
+                    if mt_col in raw.columns
+                    else pd.Series("MS/MS", index=raw.index, dtype="string")
+                )
+                obs = peps.str.len().ge(5) & ((qty.notna() & qty.gt(0.0)) | (sc.notna() & sc.gt(0)))
+                if not bool(obs.any()):
+                    continue
+                idx = raw.index[obs]
+                n_obs = len(idx)
+                sub_peps = peps.loc[idx].reset_index(drop=True)
+                sub_qty = qty.loc[idx].reset_index(drop=True)
+                sub_qty = sub_qty.where(sub_qty.gt(0.0), np.nan)
+                sub_sc = sc.loc[idx].reset_index(drop=True)
+                sub_mt = mt.loc[idx].reset_index(drop=True)
+                has_val = sub_qty.notna()
+                ms_ev, q_ev, is_mbr = _fragpipe_match_type_fields(
+                    sub_mt, pd.Series(True, index=range(n_obs))
+                )
+                row_nums = pd.Series(np.arange(1, n_obs + 1), dtype="string")
+                sub_prot = parent.loc[idx].reset_index(drop=True)
+                is_irt = sub_prot.str.contains(
+                    "biognosys|irt", case=False, regex=True
+                ) | sub_peps.isin(_BIOGNOSYS_IRT_PEPTIDES)
+                parts.append(
+                    pd.DataFrame(
+                        {
+                            "measurement_id": f"qms:panc1_2025:dda:{arm_tok}:" + row_nums,
+                            "dataset_id": "panc1_2025_zenoswath_brp",
+                            "pmid": pmid,
+                            "study_label": study_label,
+                            "source_accession": "PXD054360",
+                            "source_record_id": f"{dda_path.name}:{arm_tok}:" + row_nums,
+                            "source_file": dda_path.name,
+                            "source_locator": f"file={dda_path.name};arm={arm_tok};idx=" + row_nums,
+                            "sample_id": f"panc1_2025:dda:{tp}_{cells}_{rep_s}",
+                            "sample_label": f"PANC-1 {tp} {cells}",
+                            "condition_id": f"panc1_2025_dda_{tp}_{cells}",
+                            "control_condition_id": f"panc1_2025_dda_0h_{cells}" if is_ifng else "",
+                            "contrast_group_id": f"panc1_2025_dda_ifng_{cells}",
+                            "biological_replicate": rep_s,
+                            "technical_replicate": "",
+                            "run_id": f"dda_{arm_tok}",
+                            "organism_name": "Homo sapiens",
+                            "source_organism": "Homo sapiens",
+                            "mhc_species": "Homo sapiens",
+                            "cell_line_name": "PANC-1",
+                            "source_tissue": "Pancreatic ductal adenocarcinoma",
+                            "mhc_class": "I",
+                            "mhc_allele_set": _PANC1_HLA1,
+                            "mhc_construct": "native_endogenous",
+                            "measured_pool": "hla_class_i_elution",
+                            "extraction_method": "whole_cell_ip",
+                            "quantification_method": "ZenoSWATH_DIA_vs_DDA_and_bRP_library",
+                            "peptide": sub_peps,
+                            "peptide_modifications_raw": "",
+                            "parent_protein_raw": sub_prot,
+                            "precursor_charge": chgs.loc[idx].reset_index(drop=True),
+                            "quantity_kind": np.where(has_val, "intensity", "psm_count"),
+                            "quantitative_value": np.where(
+                                has_val, sub_qty, sub_sc.astype("float64")
+                            ),
+                            "quantitative_raw": pd.Series(
+                                np.where(
+                                    has_val,
+                                    sub_qty.map(lambda v: f"{v:.6g}" if pd.notna(v) else "").astype(
+                                        "string"
+                                    ),
+                                    sub_sc.astype("string").fillna(""),
+                                ),
+                                dtype="string",
+                            ),
+                            "value_status": "observed",
+                            "measurement_unit": np.where(
+                                has_val, "arbitrary_intensity", "psm_count"
+                            ),
+                            "quantity_scale": "raw",
+                            "normalization_method": "",
+                            "eligibility_status": np.where(
+                                is_irt, "technical_standard_irt", "admitted"
+                            ),
+                            "source_conflict_note": "",
+                            "instrument": "ZenoTOF 7600",
+                            "fragmentation": "CID",
+                            "acquisition_mode": "DDA",
+                            "ion_mobility_mode": "none",
+                            "alkylation_state": "unalkylated",
+                            "fdr_tier": "strict_le_1pct",
+                            "prep_protocol": "acid_elution_ip",
+                            "ip_antibody": "W6/32",
+                            "search_engine": "FragPipe;MSFragger",
+                            "processing_pathway": "endogenous_whole_cell",
+                            "perturbation_target": "IFNG" if is_ifng else "",
+                            "perturbation_mode": "cytokine" if is_ifng else "none",
+                            "ms_id_evidence": ms_ev,
+                            "quantification_level": "peptide",
+                            "is_imputed": pd.Series(False, index=range(n_obs), dtype="boolean"),
+                            "is_match_between_runs": is_mbr,
+                            "n_supporting_psms": sub_sc,
+                            "quant_metric": np.where(has_val, "ms1_intensity", "psm_count"),
+                            "quant_evidence_type": q_ev,
+                        }
+                    )
+                )
+
+    # 3. High-pH RP fractionated deep DDA library
+    brp_path = root / "Panc1_HLAp_HPH_RP_Library_FragPipe_peptide_output.tsv"
+    if brp_path.is_file():
+        raw = pd.read_csv(brp_path, sep="\t")
+        if not raw.empty and "Peptide" in raw.columns:
+            peps = (
+                raw["Peptide"]
+                .astype("string")
+                .fillna("")
+                .str.strip()
+                .str.upper()
+                .str.replace(_NON_AA_RE, "", regex=True)
+            )
+            valid = peps.str.len().ge(5)
+            raw = raw.loc[valid].reset_index(drop=True)
+            peps = peps.loc[valid].reset_index(drop=True)
+            if not raw.empty:
+                qty = pd.to_numeric(raw["Intensity"], errors="coerce").astype("float64")
+                qty = qty.where(qty.gt(0.0), np.nan)
+                sc = pd.to_numeric(raw["Spectral Count"], errors="coerce").astype("Int64")
+                mods = (
+                    raw["Assigned Modifications"].astype("string").fillna("").str.strip()
+                    if "Assigned Modifications" in raw.columns
+                    else pd.Series("", index=raw.index, dtype="string")
+                )
+                prot = raw["Protein ID"].astype("string").fillna("").str.strip()
+                gene = raw["Gene"].astype("string").fillna("").str.strip()
+                parent = prot.where(gene.eq(""), prot + " (" + gene + ")")
+                chg = raw["Charges"].astype("string").fillna("").str.split(",").str[0].str.strip()
+                is_irt = parent.str.contains("biognosys|irt", case=False, regex=True) | peps.isin(
+                    _BIOGNOSYS_IRT_PEPTIDES
+                )
+                n_rows = len(raw)
+                row_nums = pd.Series(np.arange(1, n_rows + 1), dtype="string")
+                has_val = qty.notna()
+                parts.append(
+                    pd.DataFrame(
+                        {
+                            "measurement_id": "qms:panc1_2025:brp_lib:" + row_nums,
+                            "dataset_id": "panc1_2025_zenoswath_brp",
+                            "pmid": pmid,
+                            "study_label": study_label,
+                            "source_accession": "PXD054360",
+                            "source_record_id": f"{brp_path.name}:" + row_nums,
+                            "source_file": brp_path.name,
+                            "source_locator": f"file={brp_path.name};row=" + row_nums,
+                            "sample_id": "panc1_2025:brp_library",
+                            "sample_label": "PANC-1 high-pH RP fractionated DDA library",
+                            "condition_id": "panc1_2025_brp_library",
+                            "control_condition_id": "",
+                            "contrast_group_id": "",
+                            "biological_replicate": "brp_pool",
+                            "technical_replicate": "",
+                            "run_id": "panc1_hph_rp_library",
+                            "organism_name": "Homo sapiens",
+                            "source_organism": "Homo sapiens",
+                            "mhc_species": "Homo sapiens",
+                            "cell_line_name": "PANC-1",
+                            "source_tissue": "Pancreatic ductal adenocarcinoma",
+                            "mhc_class": "I",
+                            "mhc_allele_set": _PANC1_HLA1,
+                            "mhc_construct": "native_endogenous",
+                            "measured_pool": "hla_class_i_elution",
+                            "extraction_method": "whole_cell_ip",
+                            "quantification_method": "ZenoSWATH_DIA_vs_DDA_and_bRP_library",
+                            "peptide": peps,
+                            "peptide_modifications_raw": mods,
+                            "parent_protein_raw": parent,
+                            "precursor_charge": chg,
+                            "quantity_kind": np.where(has_val, "intensity", "psm_count"),
+                            "quantitative_value": np.where(has_val, qty, sc.astype("float64")),
+                            "quantitative_raw": pd.Series(
+                                np.where(
+                                    has_val,
+                                    qty.map(lambda v: f"{v:.6g}" if pd.notna(v) else "").astype(
+                                        "string"
+                                    ),
+                                    sc.astype("string").fillna(""),
+                                ),
+                                dtype="string",
+                            ),
+                            "value_status": "observed",
+                            "measurement_unit": np.where(
+                                has_val, "arbitrary_intensity", "psm_count"
+                            ),
+                            "quantity_scale": "raw",
+                            "normalization_method": "",
+                            "eligibility_status": np.where(
+                                is_irt, "technical_standard_irt", "admitted"
+                            ),
+                            "source_conflict_note": "",
+                            "instrument": "ZenoTOF 7600",
+                            "fragmentation": "CID",
+                            "acquisition_mode": "DDA",
+                            "ion_mobility_mode": "none",
+                            "alkylation_state": "unalkylated",
+                            "fdr_tier": "strict_le_1pct",
+                            "prep_protocol": "high_ph_rp_fractionation",
+                            "ip_antibody": "W6/32",
+                            "search_engine": "FragPipe;MSFragger",
+                            "processing_pathway": "endogenous_whole_cell",
+                            "perturbation_target": "",
+                            "perturbation_mode": "none",
+                            "ms_id_evidence": "msms",
+                            "quantification_level": "peptide",
+                            "is_imputed": pd.Series(False, index=range(n_rows), dtype="boolean"),
+                            "is_match_between_runs": pd.Series(
+                                False, index=range(n_rows), dtype="boolean"
+                            ),
+                            "n_supporting_psms": sc,
+                            "quant_metric": np.where(has_val, "ms1_intensity", "psm_count"),
+                            "quant_evidence_type": "msms_direct",
+                        }
+                    )
+                )
+
+    if not parts:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
+def parse_zenotof_2026_excid_phospho(source_dir: str | Path) -> pd.DataFrame:
+    """Parse ZenoTOF 2026 (PXD070392) C1R-A*02:01 (I/II) & PANC-1 (± IFN-gamma) ZrIMAC ExCID vs CID (#1848)."""
+    root = Path(source_dir)
+    reg = load_quantitative_ms_registry().get("zenotof_2026_excid_phospho", {})
+    study_label = str(
+        reg.get("study_label")
+        or "ZenoTOF 2026 — C1R-A*02:01 (I/II) & PANC-1 (± IFN-gamma) ZrIMAC ExCID vs CID phospho (PXD070392)"
+    )
+    parts: list[pd.DataFrame] = []
+
+    file_specs = (
+        ("240731_C1RA2_I-II_ZrIMAC_CID-ExCID_Acq_231225_FP22_peptides.tsv", "c1r"),
+        ("250308_Panc1_IFNg_ZrIMAC_CID-ExCID_Acq_250305_FP22_peptides.tsv", "panc1"),
+    )
+    for fname, cohort in file_specs:
+        fpath = root / fname
+        if not fpath.is_file():
+            continue
+        raw = pd.read_csv(fpath, sep="\t")
+        if raw.empty or "Peptide Sequence" not in raw.columns:
+            continue
+        peps = (
+            raw["Peptide Sequence"]
+            .astype("string")
+            .fillna("")
+            .str.strip()
+            .str.upper()
+            .str.replace(_NON_AA_RE, "", regex=True)
+        )
+        prot = raw["Protein ID"].astype("string").fillna("").str.strip()
+        gene = raw["Gene"].astype("string").fillna("").str.strip()
+        parent = prot.where(gene.eq(""), prot + " (" + gene + ")")
+        chgs = raw["Charges"].astype("string").fillna("").str.split(",").str[0].str.strip()
+        int_cols = [
+            c
+            for c in raw.columns
+            if str(c).endswith(" Intensity") and not str(c).endswith(" MaxLFQ Intensity")
+        ]
+        for col in int_cols:
+            arm_tok = str(col)[: -len(" Intensity")].strip()
+            if cohort == "c1r":
+                m = re.match(r"^(CIIMix|W632)_(Tot|tot|pSTY)_(CID|EADCID|ExCID)_(\d+)$", arm_tok)
+                if not m:
+                    continue
+                is_c2 = m.group(1) == "CIIMix"
+                is_phospho = m.group(2).lower() == "psty"
+                is_excid = m.group(3) in {"EADCID", "ExCID"}
+                rep_s = f"r{m.group(4)}"
+                cell_line = "C1R-A*02:01"
+                tissue = "EBV-transformed B lymphoblastoid cell line"
+                mhc_cls = "II" if is_c2 else "I"
+                allele_set = _C1R_HLA2 if is_c2 else _C1R_A0201_HLA1
+                mhc_con = "native_endogenous" if is_c2 else "mhc_transfectant"
+                ip_ab = "B7/21;SPV-L3;LB3.1" if is_c2 else "W6/32"
+                pool = (
+                    ("hla_class_ii_phospho_zrimac" if is_phospho else "hla_class_ii_elution")
+                    if is_c2
+                    else ("hla_class_i_phospho_zrimac" if is_phospho else "hla_class_i_elution")
+                )
+                frag = "ExCID" if is_excid else "CID"
+                base_cond = (
+                    f"zenotof2026_c1r_{'c2' if is_c2 else 'c1'}_{'psty' if is_phospho else 'tot'}"
+                )
+                cond_id = f"{base_cond}_{frag.lower()}"
+                ctrl_id = f"{base_cond}_cid" if is_excid else ""
+                cg_id = f"{base_cond}_excid_vs_cid"
+                pert_tgt = "fragmentation_excid" if is_excid else ""
+                pert_mode = "other" if is_excid else "none"
+                slbl = f"C1R-A*02:01 {'HLA-II' if is_c2 else 'HLA-I'} {'pSTY' if is_phospho else 'total'} {frag} {rep_s}"
+            else:
+                m = re.match(r"^Panc1_(0h|72h)_(Tot|tot|pSTY)_(CID|EADCID|ExCID)_(\d+)$", arm_tok)
+                if not m:
+                    continue
+                is_ifng = m.group(1) == "72h"
+                is_phospho = m.group(2).lower() == "psty"
+                is_excid = m.group(3) in {"EADCID", "ExCID"}
+                rep_s = f"r{m.group(4)}"
+                cell_line = "PANC-1"
+                tissue = "Pancreatic ductal adenocarcinoma"
+                mhc_cls = "I"
+                allele_set = _PANC1_HLA1
+                mhc_con = "native_endogenous"
+                ip_ab = "W6/32"
+                pool = "hla_class_i_phospho_zrimac" if is_phospho else "hla_class_i_elution"
+                frag = "ExCID" if is_excid else "CID"
+                tp = m.group(1)
+                frac = "psty" if is_phospho else "tot"
+                cond_id = f"zenotof2026_panc1_{tp}_{frac}_{frag.lower()}"
+                if is_excid:
+                    ctrl_id = f"zenotof2026_panc1_{tp}_{frac}_cid"
+                    cg_id = f"zenotof2026_panc1_{tp}_{frac}_excid_vs_cid"
+                    pert_tgt = "fragmentation_excid;IFNG" if is_ifng else "fragmentation_excid"
+                    pert_mode = "other"
+                elif is_ifng:
+                    ctrl_id = f"zenotof2026_panc1_0h_{frac}_cid"
+                    cg_id = f"zenotof2026_panc1_ifng_{frac}_cid"
+                    pert_tgt = "IFNG"
+                    pert_mode = "cytokine"
+                else:
+                    ctrl_id = ""
+                    cg_id = f"zenotof2026_panc1_0h_{frac}_excid_vs_cid"
+                    pert_tgt = ""
+                    pert_mode = "none"
+                slbl = f"PANC-1 {tp} {'pSTY' if is_phospho else 'total'} {frag} {rep_s}"
+
+            qty = pd.to_numeric(raw[col], errors="coerce").astype("float64")
+            sc_col = f"{arm_tok} Spectral Count"
+            mt_col = f"{arm_tok} Match Type"
+            sc = (
+                pd.to_numeric(raw[sc_col], errors="coerce").astype("Int64")
+                if sc_col in raw.columns
+                else pd.Series(pd.NA, index=raw.index, dtype="Int64")
+            )
+            mt = (
+                raw[mt_col].astype("string").fillna("")
+                if mt_col in raw.columns
+                else pd.Series("MS/MS", index=raw.index, dtype="string")
+            )
+            obs = peps.str.len().ge(5) & ((qty.notna() & qty.gt(0.0)) | (sc.notna() & sc.gt(0)))
+            if not bool(obs.any()):
+                continue
+            idx = raw.index[obs]
+            n_obs = len(idx)
+            sub_peps = peps.loc[idx].reset_index(drop=True)
+            sub_qty = qty.loc[idx].reset_index(drop=True)
+            sub_qty = sub_qty.where(sub_qty.gt(0.0), np.nan)
+            sub_sc = sc.loc[idx].reset_index(drop=True)
+            sub_mt = mt.loc[idx].reset_index(drop=True)
+            has_val = sub_qty.notna()
+            ms_ev, q_ev, is_mbr = _fragpipe_match_type_fields(
+                sub_mt, pd.Series(True, index=range(n_obs))
+            )
+            row_nums = pd.Series(np.arange(1, n_obs + 1), dtype="string")
+            sub_prot = parent.loc[idx].reset_index(drop=True)
+            is_irt = sub_prot.str.contains("biognosys|irt", case=False, regex=True) | sub_peps.isin(
+                _BIOGNOSYS_IRT_PEPTIDES
+            )
+            parts.append(
+                pd.DataFrame(
+                    {
+                        "measurement_id": f"qms:zenotof2026:{cohort}:{arm_tok}:" + row_nums,
+                        "dataset_id": "zenotof_2026_excid_phospho",
+                        "pmid": pd.Series(pd.NA, index=range(n_obs), dtype="Int64"),
+                        "study_label": study_label,
+                        "source_accession": "PXD070392",
+                        "source_record_id": f"{fname}:{arm_tok}:" + row_nums,
+                        "source_file": fname,
+                        "source_locator": f"file={fname};arm={arm_tok};idx=" + row_nums,
+                        "sample_id": f"zenotof2026:{cohort}:{arm_tok}",
+                        "sample_label": slbl,
+                        "condition_id": cond_id,
+                        "control_condition_id": ctrl_id,
+                        "contrast_group_id": cg_id,
+                        "biological_replicate": rep_s,
+                        "technical_replicate": "",
+                        "run_id": f"{cohort}_{arm_tok}",
+                        "organism_name": "Homo sapiens",
+                        "source_organism": "Homo sapiens",
+                        "mhc_species": "Homo sapiens",
+                        "cell_line_name": cell_line,
+                        "source_tissue": tissue,
+                        "mhc_class": mhc_cls,
+                        "mhc_allele_set": allele_set,
+                        "mhc_construct": mhc_con,
+                        "measured_pool": pool,
+                        "extraction_method": "whole_cell_ip",
+                        "quantification_method": "FragPipe_ExCID_vs_CID_ZrIMAC_intensity",
+                        "peptide": sub_peps,
+                        "peptide_modifications_raw": "",
+                        "parent_protein_raw": sub_prot,
+                        "precursor_charge": chgs.loc[idx].reset_index(drop=True),
+                        "quantity_kind": np.where(has_val, "intensity", "psm_count"),
+                        "quantitative_value": np.where(has_val, sub_qty, sub_sc.astype("float64")),
+                        "quantitative_raw": pd.Series(
+                            np.where(
+                                has_val,
+                                sub_qty.map(lambda v: f"{v:.6g}" if pd.notna(v) else "").astype(
+                                    "string"
+                                ),
+                                sub_sc.astype("string").fillna(""),
+                            ),
+                            dtype="string",
+                        ),
+                        "value_status": "observed",
+                        "measurement_unit": np.where(has_val, "arbitrary_intensity", "psm_count"),
+                        "quantity_scale": "raw",
+                        "normalization_method": "",
+                        "eligibility_status": np.where(
+                            is_irt, "technical_standard_irt", "admitted"
+                        ),
+                        "source_conflict_note": "",
+                        "instrument": "ZenoTOF 7600",
+                        "fragmentation": frag,
+                        "acquisition_mode": "DDA",
+                        "ion_mobility_mode": "none",
+                        "alkylation_state": "unalkylated",
+                        "fdr_tier": "strict_le_1pct",
+                        "prep_protocol": "acid_elution_ip",
+                        "ip_antibody": ip_ab,
+                        "search_engine": "FragPipe 22.0;MSFragger",
+                        "processing_pathway": "endogenous_whole_cell",
+                        "perturbation_target": pert_tgt,
+                        "perturbation_mode": pert_mode,
+                        "ms_id_evidence": ms_ev,
+                        "quantification_level": "peptide",
+                        "is_imputed": pd.Series(False, index=range(n_obs), dtype="boolean"),
+                        "is_match_between_runs": is_mbr,
+                        "n_supporting_psms": sub_sc,
+                        "quant_metric": np.where(has_val, "ms1_intensity", "psm_count"),
+                        "quant_evidence_type": q_ev,
+                    }
+                )
+            )
+
+    if not parts:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
+def parse_impens_2026_micro_ip_timstof(source_dir: str | Path) -> pd.DataFrame:
+    """Parse Impens 2026 (PMID 42155729 / PXD062352) timsTOF SCP 96-well micro-IP PSMs (#1848)."""
+    root = Path(source_dir)
+    reg = load_quantitative_ms_registry().get("impens_2026_micro_ip_timstof", {})
+    pmid = int(reg.get("pmid", 42155729))
+    study_label = str(
+        reg.get("study_label")
+        or "Impens 2026 — timsTOF SCP 96-well micro-IP (JY I/II, HeLa, U-937 ± BCG/Listeria, PXD062352)"
+    )
+
+    # Map Bruker .d run stem -> Sample label from File_Overview.xlsx when present
+    run_to_sample: dict[str, str] = {}
+    fo_path = root / "File_Overview.xlsx"
+    if fo_path.is_file():
+        fo = pd.read_excel(fo_path)
+        if {"Filename", "Sample"} <= set(fo.columns):
+            for fn, smp in zip(
+                fo["Filename"].astype(str).tolist(), fo["Sample"].astype(str).tolist(), strict=True
+            ):
+                stem = fn.replace(".d.zip", "").replace(".d", "").strip()
+                if stem:
+                    run_to_sample[stem] = smp.strip()
+
+    file_specs = (
+        (
+            "JY_class_I_all_dilutions_psms.txt",
+            "jy_c1",
+            "JY",
+            "EBV-transformed B lymphoblastoid cell line",
+            "I",
+            _JY_HLA1,
+            "hla_class_i_elution",
+            "W6/32",
+            None,
+        ),
+        (
+            "JY_class_II_all_dilutions_psms.txt",
+            "jy_c2",
+            "JY",
+            "EBV-transformed B lymphoblastoid cell line",
+            "II",
+            _JY_HLA2,
+            "hla_class_ii_elution",
+            "PdV5.2",
+            None,
+        ),
+        (
+            "HeLa_class_I_all_dilutions_psms.txt",
+            "hela_c1",
+            "HeLa",
+            "Cervical carcinoma",
+            "I",
+            _HELA_HLA1,
+            "hla_class_i_elution",
+            "W6/32",
+            None,
+        ),
+        (
+            "U937_class_I_all_dilutions_psms.txt",
+            "u937_c1",
+            "U-937",
+            "Histiocytic lymphoma",
+            "I",
+            _U937_HLA1,
+            "hla_class_i_elution",
+            "W6/32",
+            None,
+        ),
+        (
+            "U937_BCG_infection_psms.txt",
+            "u937_bcg",
+            "U-937",
+            "Histiocytic lymphoma",
+            "I",
+            _U937_HLA1,
+            "hla_class_i_elution",
+            "W6/32",
+            "bcg",
+        ),
+        (
+            "U937_Listeria_infection_psms.txt",
+            "u937_listeria",
+            "U-937",
+            "Histiocytic lymphoma",
+            "I",
+            _U937_HLA1,
+            "hla_class_i_elution",
+            "W6/32",
+            "listeria",
+        ),
+    )
+
+    parts: list[pd.DataFrame] = []
+    for fname, tag, cell_line, tissue, mhc_cls, allele_set, pool, ip_ab, inf_mode in file_specs:
+        fpath = root / fname
+        if not fpath.is_file():
+            continue
+        hdr = pd.read_csv(fpath, sep="\t", nrows=0).columns.tolist()
+        want = [
+            c
+            for c in (
+                "run",
+                "peptide",
+                "peptidoform",
+                "protein_list",
+                "species",
+                "peptide_qval",
+                "peptide_PEP",
+                "retention_time",
+                "ion_mobility",
+                "condition",
+            )
+            if c in hdr
+        ]
+        raw = pd.read_csv(fpath, sep="\t", usecols=want)
+        if raw.empty or "peptide" not in raw.columns:
+            continue
+        pep = (
+            raw["peptide"]
+            .astype("string")
+            .fillna("")
+            .str.strip()
+            .str.upper()
+            .str.replace(_NON_AA_RE, "", regex=True)
+        )
+        valid = pep.str.len().ge(5)
+        raw = raw.loc[valid].reset_index(drop=True)
+        pep = pep.loc[valid].reset_index(drop=True)
+        if raw.empty:
+            continue
+
+        pf_pairs = [
+            _first_peptidoform_and_charge(v)
+            for v in (
+                raw["peptidoform"].tolist() if "peptidoform" in raw.columns else [""] * len(raw)
+            )
+        ]
+        pf_body = pd.Series([p[0] for p in pf_pairs], dtype="string")
+        chg_s = pd.Series([p[1] for p in pf_pairs], dtype="string")
+        mods_raw = pf_body.where(pf_body.str.contains("[", regex=False), "")
+
+        qv_s = pd.Series(
+            [
+                _min_float_from_list_str(v)
+                for v in (
+                    raw["peptide_qval"].tolist()
+                    if "peptide_qval" in raw.columns
+                    else [np.nan] * len(raw)
+                )
+            ],
+            dtype="float64",
+        )
+        qv_s = qv_s.where((qv_s >= 0.0) & (qv_s <= 1.0), np.nan)
+        pp_s = pd.Series(
+            [
+                _min_float_from_list_str(v)
+                for v in (
+                    raw["peptide_PEP"].tolist()
+                    if "peptide_PEP" in raw.columns
+                    else [np.nan] * len(raw)
+                )
+            ],
+            dtype="float64",
+        )
+        pp_s = pp_s.where((pp_s >= 0.0) & (pp_s <= 1.0), np.nan)
+        rt_s = (
+            pd.to_numeric(raw["retention_time"], errors="coerce").astype("float64")
+            if "retention_time" in raw.columns
+            else pd.Series(np.nan, index=raw.index, dtype="float64")
+        )
+        rt_s = rt_s.where(rt_s >= 0.0, np.nan)
+        im_s = (
+            pd.to_numeric(raw["ion_mobility"], errors="coerce").astype("float64")
+            if "ion_mobility" in raw.columns
+            else pd.Series(np.nan, index=raw.index, dtype="float64")
+        )
+        im_s = im_s.where(im_s > 0.0, np.nan)
+
+        sp_col = (
+            raw["species"].astype("string").fillna("").str.strip()
+            if "species" in raw.columns
+            else pd.Series("HUMAN", index=raw.index, dtype="string")
+        )
+        prot_col = (
+            raw["protein_list"].astype("string").fillna("").str.strip()
+            if "protein_list" in raw.columns
+            else pd.Series("", index=raw.index, dtype="string")
+        )
+        run_col = raw["run"].astype("string").fillna("").str.strip()
+
+        work = pd.DataFrame(
+            {
+                "run": run_col,
+                "pep": pep,
+                "mods": mods_raw,
+                "chg": chg_s,
+                "qv": qv_s,
+                "pp": pp_s,
+                "rt": rt_s,
+                "im": im_s,
+                "sp": sp_col,
+                "prot": prot_col,
+            }
+        )
+        agg = (
+            work.groupby(["run", "pep", "mods", "chg"], sort=False, as_index=False)
+            .agg(
+                n_psms=("pep", "size"),
+                qv_min=("qv", "min"),
+                pp_min=("pp", "min"),
+                rt_med=("rt", "median"),
+                im_med=("im", "median"),
+                sp_first=("sp", "first"),
+                prot_first=("prot", "first"),
+            )
+            .reset_index(drop=True)
+        )
+
+        # Resolve per-run condition, control_condition, replicate, sample_label
+        run_meta: dict[str, tuple[str, str, str, str, str, str]] = {}
+        for r_tok in agg["run"].unique().tolist():
+            low = r_tok.lower()
+            if inf_mode == "bcg":
+                is_inf = "bcg" in low
+                m_rep = re.search(r"(\d+)$", r_tok)
+                rep_s = f"r{m_rep.group(1)}" if m_rep else "r1"
+                cond_id = "impens2026_u937_bcg" if is_inf else "impens2026_u937_bcg_uninfected"
+                ctrl_id = "impens2026_u937_bcg_uninfected" if is_inf else ""
+                lbl = f"U-937 {'BCG infected' if is_inf else 'uninfected'} {rep_s}"
+                ptgt = "Mycobacterium bovis BCG" if is_inf else ""
+                pmode = "infection" if is_inf else "none"
+            elif inf_mode == "listeria":
+                is_inf = "listeria" in low
+                m_rep = re.search(r"(\d+)$", r_tok)
+                rep_s = f"r{m_rep.group(1)}" if m_rep else "r1"
+                cond_id = (
+                    "impens2026_u937_listeria" if is_inf else "impens2026_u937_listeria_uninfected"
+                )
+                ctrl_id = "impens2026_u937_listeria_uninfected" if is_inf else ""
+                lbl = f"U-937 {'Listeria infected' if is_inf else 'uninfected'} {rep_s}"
+                ptgt = "Listeria monocytogenes" if is_inf else ""
+                pmode = "infection" if is_inf else "none"
+            else:
+                # Dilution series: either '0.5_a' or Bruker stem mapped via File_Overview.xlsx
+                fo_lbl = run_to_sample.get(r_tok, "")
+                if fo_lbl:
+                    m_fo = re.search(r"([0-9.]+)\s*MY.*rep\s*(\d+)", fo_lbl, re.IGNORECASE)
+                    dil = m_fo.group(1).replace(".", "p") if m_fo else "dil"
+                    rep_s = f"r{m_fo.group(2)}" if m_fo else "r1"
+                    lbl = f"{fo_lbl} (micro-IP HLA-{mhc_cls})"
+                else:
+                    m_d = re.match(r"^([0-9.]+)_([a-z0-9]+)$", low)
+                    dil = m_d.group(1).replace(".", "p") if m_d else re.sub(r"[^a-z0-9]+", "_", low)
+                    rep_s = m_d.group(2) if m_d else "r1"
+                    lbl = (
+                        f"{cell_line} {dil.replace('p', '.')}M cells micro-IP HLA-{mhc_cls} {rep_s}"
+                    )
+                cond_id = f"impens2026_{tag}_{dil}m"
+                ctrl_id = ""
+                ptgt = ""
+                pmode = "none"
+            run_meta[r_tok] = (cond_id, ctrl_id, rep_s, lbl, ptgt, pmode)
+
+        sp_agg = agg["sp_first"].astype("string").fillna("")
+        is_bcg_pep = sp_agg.eq("MYCBP")
+        is_lis_pep = sp_agg.eq("LISMG")
+        src_org = pd.Series(
+            np.where(
+                is_bcg_pep,
+                "Mycobacterium bovis",
+                np.where(is_lis_pep, "Listeria monocytogenes", "Homo sapiens"),
+            ),
+            dtype="string",
+        )
+        n_rows = len(agg)
+        row_nums = pd.Series(np.arange(1, n_rows + 1), dtype="string")
+        npsms_s = agg["n_psms"].astype("Int64")
+        imp_cond = agg["run"].map({k: v[0] for k, v in run_meta.items()}).astype("string")
+        imp_ctrl = agg["run"].map({k: v[1] for k, v in run_meta.items()}).astype("string")
+        imp_rep = agg["run"].map({k: v[2] for k, v in run_meta.items()}).astype("string")
+        imp_lbl = agg["run"].map({k: v[3] for k, v in run_meta.items()}).astype("string")
+        imp_ptgt = agg["run"].map({k: v[4] for k, v in run_meta.items()}).astype("string")
+        imp_pmode = agg["run"].map({k: v[5] for k, v in run_meta.items()}).astype("string")
+        parts.append(
+            pd.DataFrame(
+                {
+                    "measurement_id": f"qms:impens2026:{tag}:" + row_nums,
+                    "dataset_id": "impens_2026_micro_ip_timstof",
+                    "pmid": pmid,
+                    "study_label": study_label,
+                    "source_accession": "PXD062352",
+                    "source_record_id": f"{fname}:" + row_nums,
+                    "source_file": fname,
+                    "source_locator": f"file={fname};group=" + row_nums,
+                    "sample_id": f"impens2026:{tag}:" + agg["run"],
+                    "sample_label": imp_lbl,
+                    "condition_id": imp_cond,
+                    "control_condition_id": imp_ctrl,
+                    "contrast_group_id": (
+                        f"impens2026_{tag}_infection" if inf_mode is not None else ""
+                    ),
+                    "biological_replicate": imp_rep,
+                    "technical_replicate": "",
+                    "run_id": agg["run"],
+                    "organism_name": "Homo sapiens",
+                    "source_organism": src_org,
+                    "mhc_species": "Homo sapiens",
+                    "cell_line_name": cell_line,
+                    "source_tissue": tissue,
+                    "mhc_class": mhc_cls,
+                    "mhc_allele_set": allele_set,
+                    "mhc_construct": "native_endogenous",
+                    "measured_pool": pool,
+                    "extraction_method": "whole_cell_ip",
+                    "quantification_method": "TIMS2Rescore_multiengine_DDA_PASEF_psm_count",
+                    "peptide": agg["pep"],
+                    "peptide_modifications_raw": agg["mods"],
+                    "parent_protein_raw": agg["prot_first"],
+                    "precursor_charge": agg["chg"],
+                    "quantity_kind": "psm_count",
+                    "quantitative_value": agg["n_psms"].astype("float64"),
+                    "quantitative_raw": npsms_s.astype("string"),
+                    "value_status": "observed",
+                    "measurement_unit": "psm_count",
+                    "quantity_scale": "raw",
+                    "normalization_method": "",
+                    "eligibility_status": "admitted",
+                    "source_conflict_note": "",
+                    "instrument": "timsTOF SCP",
+                    "fragmentation": "CID",
+                    "acquisition_mode": "DDA-PASEF",
+                    "ion_mobility_mode": "TIMS",
+                    "alkylation_state": "open_cysteinylation",
+                    "fdr_tier": "strict_le_1pct",
+                    "prep_protocol": "low_input_micro_ip",
+                    "ip_antibody": ip_ab,
+                    "search_engine": "MSFragger;Comet;Sage;PEAKS;TIMS2Rescore",
+                    "processing_pathway": "endogenous_whole_cell",
+                    "perturbation_target": imp_ptgt,
+                    "perturbation_mode": imp_pmode,
+                    "ms_id_evidence": "msms",
+                    "quantification_level": "precursor",
+                    "is_imputed": pd.Series(False, index=range(n_rows), dtype="boolean"),
+                    "is_match_between_runs": pd.Series(False, index=range(n_rows), dtype="boolean"),
+                    "n_supporting_psms": npsms_s,
+                    "identification_qvalue": agg["qv_min"].astype("float64"),
+                    "identification_pep": agg["pp_min"].astype("float64"),
+                    "retention_time_min": agg["rt_med"].astype("float64"),
+                    "ion_mobility_inv_k0": agg["im_med"].astype("float64"),
+                    "quant_metric": "psm_count",
+                    "quant_evidence_type": "msms_direct",
+                }
+            )
+        )
+
+    if not parts:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
+def parse_dmso_2026_hla_supercharging(source_dir: str | Path) -> pd.DataFrame:
+    """Parse DMSO 2026 (PMID 41893728 / PMC13030240 / PXD072997) ± 5% DMSO B-LCL Class I & II (#1848)."""
+    root = Path(source_dir)
+    reg = load_quantitative_ms_registry().get("dmso_2026_hla_supercharging", {})
+    pmid = int(reg.get("pmid", 41893728))
+    study_label = str(
+        reg.get("study_label")
+        or "DMSO 2026 — B-LCL ± 5% DMSO ESI supercharging HLA-I & HLA-II (PXD072997)"
+    )
+
+    specs = (
+        (
+            "ClassI_peptides.csv",
+            "class1",
+            "I",
+            "HLA-A*01:01;HLA-B*08:01;HLA-C*07:01",
+            "hla_class_i_elution",
+            "W6/32",
+        ),
+        (
+            "ClassII_peptides.csv",
+            "class2",
+            "II",
+            "HLA-DRB1*01:01",
+            "hla_class_ii_elution",
+            "",
+        ),
+    )
+
+    parts: list[pd.DataFrame] = []
+    for fname, cls_slug, mhc_cls, allele_set, pool, ip_ab in specs:
+        fpath = root / fname
+        if not fpath.is_file():
+            continue
+        raw = pd.read_csv(fpath)
+        if raw.empty or "Peptide" not in raw.columns:
+            continue
+        raw_pep = raw["Peptide"].astype("string").fillna("").str.strip()
+        bare_pep = raw_pep.map(_strip_peaks_inline_mods).astype("string")
+        valid = bare_pep.str.len().ge(5)
+        raw = raw.loc[valid].reset_index(drop=True)
+        raw_pep = raw_pep.loc[valid].reset_index(drop=True)
+        bare_pep = bare_pep.loc[valid].reset_index(drop=True)
+        if raw.empty:
+            continue
+
+        ptm_col = (
+            raw["PTM"].astype("string").fillna("").str.strip()
+            if "PTM" in raw.columns
+            else pd.Series("", index=raw.index, dtype="string")
+        )
+        mods_raw = pd.Series(
+            [
+                f"{p} | {rp}" if (p and "(" in rp) else (rp if "(" in rp else p)
+                for p, rp in zip(ptm_col.tolist(), raw_pep.tolist(), strict=True)
+            ],
+            dtype="string",
+        )
+        chg_s = (
+            pd.to_numeric(raw["z"], errors="coerce").astype("Int64").astype("string").fillna("")
+            if "z" in raw.columns
+            else pd.Series("", index=raw.index, dtype="string")
+        )
+        rt_min = (
+            pd.to_numeric(raw["RT"], errors="coerce").astype("float64")
+            if "RT" in raw.columns
+            else pd.Series(np.nan, index=raw.index, dtype="float64")
+        )
+        rt_min = rt_min.where(rt_min >= 0.0, np.nan)
+        acc = (
+            raw["Accession"].astype("string").fillna("").str.strip()
+            if "Accession" in raw.columns
+            else pd.Series("", index=raw.index, dtype="string")
+        )
+
+        area_cols = [c for c in raw.columns if str(c).startswith("Area ")]
+        for col in area_cols:
+            m = re.search(r"_(CTRL|DMSO)_Rep(\d+)$", str(col).strip(), re.IGNORECASE)
+            if not m:
+                continue
+            is_dmso = m.group(1).upper() == "DMSO"
+            rep_s = f"Rep{m.group(2)}"
+            area = pd.to_numeric(raw[col], errors="coerce").astype("float64")
+            obs = area.notna() & area.gt(0.0)
+            if not bool(obs.any()):
+                continue
+            idx = raw.index[obs]
+            n_obs = len(idx)
+            sub_area = area.loc[idx].reset_index(drop=True)
+            row_nums = pd.Series(np.arange(1, n_obs + 1), dtype="string")
+            arm_tok = "dmso" if is_dmso else "ctrl"
+            parts.append(
+                pd.DataFrame(
+                    {
+                        "measurement_id": f"qms:dmso2026:{cls_slug}:{arm_tok}:{rep_s}:" + row_nums,
+                        "dataset_id": "dmso_2026_hla_supercharging",
+                        "pmid": pmid,
+                        "study_label": study_label,
+                        "source_accession": "PXD072997;PMC13030240",
+                        "source_record_id": f"{fname}:{arm_tok}:{rep_s}:" + row_nums,
+                        "source_file": fname,
+                        "source_locator": f"file={fname};col={col};idx=" + row_nums,
+                        "sample_id": f"dmso2026:{cls_slug}:{arm_tok}:{rep_s}",
+                        "sample_label": (
+                            f"B-LCL HLA-{mhc_cls} {'5% DMSO' if is_dmso else 'CTRL'} {rep_s}"
+                        ),
+                        "condition_id": f"dmso2026_{cls_slug}_{arm_tok}",
+                        "control_condition_id": f"dmso2026_{cls_slug}_ctrl" if is_dmso else "",
+                        "contrast_group_id": f"dmso2026_{cls_slug}_dmso_vs_ctrl",
+                        "biological_replicate": rep_s,
+                        "technical_replicate": rep_s,
+                        "run_id": f"{cls_slug}_{arm_tok}_{rep_s}",
+                        "organism_name": "Homo sapiens",
+                        "source_organism": "Homo sapiens",
+                        "mhc_species": "Homo sapiens",
+                        "cell_line_name": "",
+                        "source_tissue": "EBV-transformed B lymphoblastoid cell line",
+                        "mhc_class": mhc_cls,
+                        "mhc_allele_set": allele_set,
+                        "mhc_construct": "native_endogenous",
+                        "measured_pool": pool,
+                        "extraction_method": "whole_cell_ip",
+                        "quantification_method": "PEAKS12_DDA_area_5pct_DMSO_supercharging",
+                        "peptide": bare_pep.loc[idx].reset_index(drop=True),
+                        "peptide_modifications_raw": mods_raw.loc[idx].reset_index(drop=True),
+                        "parent_protein_raw": acc.loc[idx].reset_index(drop=True),
+                        "precursor_charge": chg_s.loc[idx].reset_index(drop=True),
+                        "quantity_kind": "area",
+                        "quantitative_value": sub_area,
+                        "quantitative_raw": sub_area.map(lambda v: f"{v:.6g}").astype("string"),
+                        "value_status": "observed",
+                        "measurement_unit": "peak_area",
+                        "quantity_scale": "raw",
+                        "normalization_method": "",
+                        "eligibility_status": "admitted",
+                        "source_conflict_note": "",
+                        "instrument": "Q Exactive HF",
+                        "fragmentation": "HCD",
+                        "acquisition_mode": "DDA",
+                        "ion_mobility_mode": "none",
+                        "alkylation_state": "alkylated",
+                        "fdr_tier": "strict_le_1pct",
+                        "prep_protocol": "acid_elution_ip",
+                        "ip_antibody": ip_ab,
+                        "search_engine": "PEAKS 12",
+                        "processing_pathway": "endogenous_whole_cell",
+                        "perturbation_target": "mobile_phase_dmso_5pct" if is_dmso else "",
+                        "perturbation_mode": "other" if is_dmso else "none",
+                        "ms_id_evidence": "msms",
+                        "quantification_level": "precursor",
+                        "is_imputed": pd.Series(False, index=range(n_obs), dtype="boolean"),
+                        "is_match_between_runs": pd.Series(
+                            False, index=range(n_obs), dtype="boolean"
+                        ),
+                        "retention_time_min": rt_min.loc[idx].reset_index(drop=True),
+                        "quant_metric": "ms1_area",
+                        "quant_evidence_type": "msms_direct",
+                    }
+                )
+            )
+
+    if not parts:
+        return empty_quantitative_ms_frame()
+    return _finalize_quantitative_frame(pd.concat(parts, ignore_index=True))
+
+
 def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> pd.DataFrame:
     """Compile and normalize one registered quantitative MS study from verified source files."""
     src = Path(source_dir)
@@ -13857,6 +16764,39 @@ def ingest_quantitative_ms_dataset(dataset_id: str, source_dir: str | Path) -> p
 
     if dataset_id == "willems_2025_diapasef_hela":
         return parse_willems_2025_diapasef_hela(src)
+
+    if dataset_id == "jappe_2020_thermostability_dia":
+        return parse_jappe_2020_thermostability_dia(src)
+
+    if dataset_id == "dc24_2026_zenoswath_thermostability":
+        return parse_dc24_2026_zenoswath_thermostability(src)
+
+    if dataset_id == "dc24_2026_mrmhr_thermostability":
+        return parse_dc24_2026_mrmhr_thermostability(src)
+
+    if dataset_id == "hla_ligand_atlas_2025_dia":
+        return parse_hla_ligand_atlas_2025_dia(src)
+
+    if dataset_id == "c1r_2023_dia_purcell":
+        return parse_c1r_2023_dia_purcell(src)
+
+    if dataset_id == "santambrogio_2021_mouse_iab_dia":
+        return parse_santambrogio_2021_mouse_iab_dia(src)
+
+    if dataset_id == "excedion_2025_ethcd_hla":
+        return parse_excedion_2025_ethcd_hla(src)
+
+    if dataset_id == "panc1_2025_zenoswath_brp":
+        return parse_panc1_2025_zenoswath_brp(src)
+
+    if dataset_id == "zenotof_2026_excid_phospho":
+        return parse_zenotof_2026_excid_phospho(src)
+
+    if dataset_id == "impens_2026_micro_ip_timstof":
+        return parse_impens_2026_micro_ip_timstof(src)
+
+    if dataset_id == "dmso_2026_hla_supercharging":
+        return parse_dmso_2026_hla_supercharging(src)
 
     raise ValueError(
         f"No quantitative MS ingestion adapter registered for dataset_id={dataset_id!r}"

@@ -410,6 +410,17 @@ def test_ingestible_registry_lists_public_studies():
         "uorf_2025_faims_dia",
         "torres_fernandez_2026_h1048_faims_dia",
         "willems_2025_diapasef_hela",
+        "jappe_2020_thermostability_dia",
+        "dc24_2026_zenoswath_thermostability",
+        "dc24_2026_mrmhr_thermostability",
+        "hla_ligand_atlas_2025_dia",
+        "c1r_2023_dia_purcell",
+        "santambrogio_2021_mouse_iab_dia",
+        "excedion_2025_ethcd_hla",
+        "panc1_2025_zenoswath_brp",
+        "zenotof_2026_excid_phospho",
+        "impens_2026_micro_ip_timstof",
+        "dmso_2026_hla_supercharging",
     }
     reg = load_quantitative_ms_registry()
     assert reg["wu_2019_lc_mrm"]["organism_name"] == "Mus musculus"

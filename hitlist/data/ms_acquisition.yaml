@@ -2305,9 +2305,12 @@ pmids:
     acquisition_mode: DIA;DDA
     prep_protocol: acid_elution_ip
     ip_antibody: W6/32;BB7.2;HB-95
-    search_engine: PEAKS;MaxQuant
-    search_mode: database_search
+    search_engine: PEAKS;MaxQuant;Skyline
+    search_mode: hybrid
     search_modifications: M:Oxidation;N/Q:Deamidation
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
     proteomics_accessions: PXD017824;PXD017839
     search_database_scope: canonical_reference
     source: europepmc_xml:PMC7726561
@@ -4259,6 +4262,120 @@ pmids:
     alkylation_timing: none
     proteomics_accessions: PXD063560
     source: ncbi_pmc_xml:PMC12687359
+  43223375:
+    instrument: ZenoTOF 7600
+    fragmentation: CID
+    acquisition_mode: ZenoSWATH;MRMHR
+    prep_protocol: acid_elution_ip
+    ip_antibody: 28-14-8S;Y-3
+    search_engine: DIA-NN 1.8.0;Skyline 22.2;MSFragger
+    search_mode: spectral_library
+    search_modifications: M:Oxidation;N/Q:Deamidation
+    fdr: "5%"
+    fdr_level: peptide
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
+    proteomics_accessions: PXD057919;PXD058188;PXD057866
+    source: pride_verified:PXD057919;europepmc_abs:43223375
+  40887106:
+    instrument: Orbitrap Fusion Lumos
+    fragmentation: HCD
+    acquisition_mode: DIA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: OpenSWATH;PyProphet;TRIC
+    search_mode: spectral_library
+    search_modifications: M:Oxidation
+    fdr: "5%"
+    fdr_level: peptide
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
+    proteomics_accessions: PXD024837;PXD024809
+    source: ncbi_pmc_xml:PMC12406853
+  36796644:
+    instrument: Q Exactive Plus;Orbitrap Fusion
+    fragmentation: HCD
+    acquisition_mode: DIA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: Skyline;Spectronaut;DIA-NN;PEAKS
+    search_mode: spectral_library
+    search_modifications: M:Oxidation;N/Q:Deamidation
+    fdr: "1%"
+    fdr_level: peptide
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
+    proteomics_accessions: PXD034539
+    source: ncbi_pmc_xml:PMC10060114
+  40812732:
+    instrument: Orbitrap Excedion Pro
+    fragmentation: EThcD;HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: FragPipe 22.0;MSFragger
+    search_mode: database_search
+    search_modifications: M:Oxidation;C:Cysteinylation;N-term:Acetylation;Q:Pyro-glu;E:Pyro-glu;R:Methylation
+    fdr: "1%"
+    fdr_level: peptide
+    alkylation_state: open_cysteinylation
+    reduction_reagent: none
+    alkylation_timing: none
+    proteomics_accessions: PXD064573
+    source: pride_verified:PXD064573
+  40639727:
+    instrument: ZenoTOF 7600
+    fragmentation: CID
+    acquisition_mode: ZenoSWATH;DDA
+    prep_protocol: acid_elution_ip_brp_fractionated
+    ip_antibody: W6/32
+    search_engine: DIA-NN;FragPipe;MSFragger
+    search_mode: hybrid
+    search_modifications: M:Oxidation;N-term:Acetylation;C:Cysteinylation;N/Q:Deamidation
+    fdr: "1%"
+    fdr_level: peptide
+    alkylation_state: unalkylated
+    reduction_reagent: none
+    alkylation_timing: none
+    proteomics_accessions: PXD054360;PXD054417
+    source: pride_verified:PXD054417
+  42155729:
+    instrument: timsTOF SCP
+    fragmentation: CID
+    acquisition_mode: DDA-PASEF
+    ion_mobility_mode: TIMS
+    prep_protocol: low_input_micro_ip
+    ip_antibody: W6/32;PdV5.2
+    search_engine: MSFragger;Comet;Sage;PEAKS;TIMS2Rescore
+    search_mode: database_search
+    rescoring_method: tims2rescore
+    search_modifications: M:Oxidation;C:Cysteinylation;N-term:Acetylation;Q:Pyro-glu;E:Pyro-glu
+    fdr: "1%"
+    fdr_level: peptide
+    alkylation_state: open_cysteinylation
+    reduction_reagent: none
+    alkylation_timing: none
+    proteomics_accessions: PXD062352
+    source: pride_verified:PXD062352
+  41893728:
+    instrument: Q Exactive HF
+    fragmentation: HCD
+    acquisition_mode: DDA
+    prep_protocol: acid_elution_ip
+    ip_antibody: W6/32
+    search_engine: PEAKS 12
+    search_mode: database_search
+    search_modifications: M:Oxidation;K:Acetylation;C:Carbamidomethyl;N/Q:Deamidation
+    fdr: "1%"
+    fdr_level: peptide
+    alkylation_state: alkylated
+    reduction_reagent: none
+    alkylation_timing: lysis_only
+    proteomics_accessions: PXD072997
+    source: ncbi_pmc_xml:PMC13030240
 submissions:
   '1000565':
     linked_pmid: 24714562
