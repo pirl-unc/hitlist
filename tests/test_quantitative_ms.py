@@ -3060,3 +3060,103 @@ def test_quantitative_ms_sample_link_materialization_and_validation(tmp_path):
     orphan_df.loc[orphan_df["measurement_id"] == "m2", "ms_sample_id"] = "pmid99999999:ghost"
     with pytest.raises(ValueError, match="orphan ms_sample_id"):
         validate_quantitative_ms_sample_links(orphan_df, samples_ok)
+
+
+def test_streaming_write_quantitative_ms_matches_in_memory_1865(tmp_path: Path):
+    """Streaming write_quantitative_ms_parquet_stream matches write_quantitative_ms_parquet (#1865)."""
+    from hitlist.quantitative_ms import (
+        _finalize_quantitative_frame,
+        write_quantitative_ms_parquet_stream,
+    )
+
+    df_a = _finalize_quantitative_frame(
+        pd.DataFrame(
+            [
+                {
+                    "measurement_id": "m_a1",
+                    "dataset_id": "a_study",
+                    "pmid": 40113210,
+                    "study_label": "Study A",
+                    "sample_id": "s_a1",
+                    "sample_label": "WT_1",
+                    "condition_id": "wt_arm",
+                    "measured_pool": "hla_class_i_elution",
+                    "mhc_class": "I",
+                    "peptide": "GILGFVFTL",
+                    "peptide_modifications_raw": "M(UniMod:35)",
+                    "quantity_kind": "intensity",
+                    "quantitative_value": 1200.0,
+                    "value_status": "observed",
+                    "measurement_unit": "arbitrary_intensity",
+                    "quantity_scale": "raw",
+                    "eligibility_status": "admitted",
+                    "temperature_c": 37.0,
+                    "incubation_time_min": 10.0,
+                }
+            ]
+        )
+    )
+    df_b = _finalize_quantitative_frame(
+        pd.DataFrame(
+            [
+                {
+                    "measurement_id": "m_b1",
+                    "dataset_id": "b_study",
+                    "pmid": 40113210,
+                    "study_label": "Study B",
+                    "sample_id": "s_b1",
+                    "sample_label": "KO_1",
+                    "condition_id": "ko_arm",
+                    "measured_pool": "hla_class_i_elution",
+                    "mhc_class": "I",
+                    "peptide": "GILGFVFTL",
+                    "quantity_kind": "intensity",
+                    "quantitative_value": float("nan"),
+                    "value_status": "missing",
+                    "measurement_unit": "arbitrary_intensity",
+                    "quantity_scale": "raw",
+                    "eligibility_status": "admitted",
+                    "temperature_c": 53.0,
+                    "incubation_time_min": 10.0,
+                }
+            ]
+        )
+    )
+    samples_ok = pd.DataFrame(
+        [
+            {
+                "sample_id": "pmid40113210:wt_arm",
+                "pmid": 40113210,
+                "mhc_class": "I",
+                "condition_id": "wt_arm",
+                "attributed_sample_label": "WT_1",
+                "sample_label": "WT_1",
+            }
+        ]
+    )
+
+    mem_pq = tmp_path / "mem.parquet"
+    str_pq = tmp_path / "stream.parquet"
+    meta_mem = write_quantitative_ms_parquet([df_a, df_b], out_path=mem_pq, samples_df=samples_ok)
+    meta_str = write_quantitative_ms_parquet_stream(
+        iter([df_a, df_b]),
+        out_path=str_pq,
+        samples_df=samples_ok,
+        already_finalized=True,
+        row_group_size=1,
+    )
+
+    for key in meta_mem:
+        if key in {"parquet_file", "sha256", "size_bytes"}:
+            continue
+        assert meta_str[key] == meta_mem[key], f"Mismatch on metadata key {key!r}"
+
+    df_mem_out = pd.read_parquet(mem_pq)
+    df_str_out = pd.read_parquet(str_pq)
+    pd.testing.assert_frame_equal(df_str_out, df_mem_out, check_dtype=False)
+
+    # Empty stream writes valid empty Parquet + metadata
+    empty_pq = tmp_path / "empty.parquet"
+    meta_empty = write_quantitative_ms_parquet_stream(iter([]), out_path=empty_pq)
+    assert meta_empty["n_rows"] == 0
+    assert len(pd.read_parquet(empty_pq)) == 0
