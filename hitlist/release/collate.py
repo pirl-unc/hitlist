@@ -5319,6 +5319,8 @@ def _stream_quantitative_ms(
             "quant_evidence_type",
             "is_match_between_runs",
             "is_imputed",
+            "temperature_c",
+            "incubation_time_min",
         )
         if c in avail
     ]
@@ -5381,12 +5383,24 @@ def _stream_quantitative_ms(
             else [None] * p1_n
         )
         p1_imps = p1_df["is_imputed"].tolist() if "is_imputed" in p1_df.columns else [None] * p1_n
+        p1_temps = (
+            [_opt_float(v) for v in p1_df["temperature_c"].tolist()]
+            if "temperature_c" in p1_df.columns
+            else [None] * p1_n
+        )
+        p1_incubs = (
+            [_opt_float(v) for v in p1_df["incubation_time_min"].tolist()]
+            if "incubation_time_min" in p1_df.columns
+            else [None] * p1_n
+        )
 
         for i in range(p1_n):
             inj_tok = p1_rids[i] or (f"{p1_reps[i]}:{p1_treps[i]}" if p1_treps[i] else p1_reps[i])
+            t_suf = f":T{p1_temps[i]}" if p1_temps[i] is not None else ""
+            i_suf = f":I{p1_incubs[i]}" if p1_incubs[i] is not None else ""
             skey = (
                 f"qms:{p1_ds[i]}:{p1_sids[i] or p1_slbls[i]}:{p1_cids[i]}:"
-                f"{inj_tok}:{p1_pools[i]}:{p1_acqs[i]}"
+                f"{inj_tok}:{p1_pools[i]}:{p1_acqs[i]}{t_suf}{i_suf}"
             )
             ekey = (p1_evs[i], p1_qevs[i], p1_mbrs[i] is True, p1_imps[i] is True, p1_vstats[i])
             rev = p1_ev_cache.get(ekey)
@@ -5582,6 +5596,16 @@ def _stream_quantitative_ms(
             if "adj_pvalue" in df.columns
             else [None] * n
         )
+        temps = (
+            [_opt_float(v) for v in df["temperature_c"].tolist()]
+            if "temperature_c" in df.columns
+            else [None] * n
+        )
+        incubs = (
+            [_opt_float(v) for v in df["incubation_time_min"].tolist()]
+            if "incubation_time_min" in df.columns
+            else [None] * n
+        )
 
         ov_flags = overlap_index.flags_for_list(peps)
 
@@ -5613,7 +5637,12 @@ def _stream_quantitative_ms(
             # Include technical_replicate when run_id is absent/shared so distinct MS injections
             # keep distinct sample_ids and LoD bounds (#1773).
             inj_tok = run_ids[i] or (f"{reps[i]}:{tech_reps[i]}" if tech_reps[i] else reps[i])
-            skey = f"qms:{ds}:{sids_raw[i] or smpl_lbls[i]}:{cids[i]}:{inj_tok}:{pool}:{acqs[i]}"
+            t_suf = f":T{temps[i]}" if temps[i] is not None else ""
+            i_suf = f":I{incubs[i]}" if incubs[i] is not None else ""
+            skey = (
+                f"qms:{ds}:{sids_raw[i] or smpl_lbls[i]}:{cids[i]}:{inj_tok}:{pool}:"
+                f"{acqs[i]}{t_suf}{i_suf}"
+            )
             ekey = (evs[i], qevs[i], mbrs[i] is True, imps[i] is True, vstats[i])
             row_id_ev = ev_cache.get(ekey)
             if row_id_ev is None:
@@ -5969,7 +5998,17 @@ def _stream_quantitative_ms(
                     ),
                     assay_mechanism="mass_spectrometry",
                     assay_detector="lc_ms_ms",
-                    delivery_mode="synthetic_peptide_library" if q_is_synth else "endogenous",
+                    delivery_mode=(
+                        "synthetic_peptide_library"
+                        if q_is_synth
+                        else (
+                            "exogenous_peptide"
+                            if q_pw == "exogenous_peptide_loading"
+                            else "endogenous"
+                        )
+                    ),
+                    temperature_c=temps[i],
+                    incubation_time_min=incubs[i],
                 )
             sample_row = samples.row(sid)
             oid = next(obs_counter)

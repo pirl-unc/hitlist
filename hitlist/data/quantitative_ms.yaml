@@ -4078,3 +4078,747 @@ studies:
       replicates) analyzed via diaTracer pseudo-MS/MS + 4-engine search + TIMS2Rescore (1%
       mokapot peptide Q-value) + DIA-NN quantification with RT, 1/K0 ion mobility, open
       cysteinylation (UniMod:312), and bacterial (_LISMG) source_organism tagging (#1848).
+
+  - dataset_id: jappe_2020_thermostability_dia
+    pmid: 33298915
+    study_label: "Jappe 2020 — C1R-A*02:01 & C1R-B*07:02 immunopeptidome-wide DIA thermal stability curves (37-73 C, PXD017839/PXD017824)"
+    source_adapter: jappe_2020_thermostability_dia
+    ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "mhc_transfectant"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "C1R"
+    source_tissue: "EBV-transformed B lymphoblastoid cell line"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Q Exactive Plus"
+    fragmentation: "HCD"
+    acquisition_mode: "DIA"
+    ion_mobility_mode: "none"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "unalkylated"
+    fdr_tier: "strict_le_1pct"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "Skyline;PEAKS"
+    search_mode: "spectral_library"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD017839
+      - PXD017824
+      - PMC7726561
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DIA_Skyline_total_area_thermal_gradient"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - area
+    measurement_units:
+      - peak_area
+    quantity_scales:
+      - raw
+    censoring_policy: "full_matrix_missing_below_dotp_0_8"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "Skyline_report_thermal_stability_A0201.csv"
+        role: "c1r_a0201_dia_37_73c_10min_skyline"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2020/11/PXD017839/Skyline_report_thermal_stability_A0201.csv"
+        sha256: "a43d8a9e8ea268e9bbee73c37c8d282b0122b5066ace846936f6ae07dcaed152"
+        size_bytes: 4189563
+      - filename: "Skyline_report_thermal_stability_B0702.csv"
+        role: "c1r_b0702_dia_37_73c_10min_skyline"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2020/11/PXD017839/Skyline_report_thermal_stability_B0702.csv"
+        sha256: "3c1a8fe7698bc169466df7b1e79c7b4f7403eae22e5ef68b6570e1b3c1e6fb0f"
+        size_bytes: 3796134
+      - filename: "Report_incubationtime_test_C1R-A2data_A2B7blib_20191212.csv"
+        role: "c1r_a0201_dia_5min_vs_10min_pilot"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2020/11/PXD017839/Report_incubationtime_test_C1R-A2data_A2B7blib_20191212.csv"
+        sha256: "e1abf380973a709cc33140ece921e15d4a6d0c674c7f00b432cc422dee6d829b"
+        size_bytes: 969788
+      - filename: "PEAKS_C1R-A0201_BB7.2_FDR1.csv"
+        role: "c1r_a0201_dda_library_bb72"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2020/11/PXD017824/PEAKS_C1R-A0201_BB7.2_FDR1.csv"
+        sha256: "76f7cc021e65cae941ba33f2132150c0133ea6fce59dc45339949273dd6ae9b6"
+        size_bytes: 2868207
+      - filename: "PEAKS_C1R-B0702_w632_FDR1.csv"
+        role: "c1r_b0702_dda_library_w632"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2020/11/PXD017824/PEAKS_C1R-B0702_w632_FDR1.csv"
+        sha256: "6fe6cb3067b55771d237448a9c60be912fbdc19be3a3dabe115df7a30e89c8b2"
+        size_bytes: 3068784
+    notes: >
+      Jappe et al., Nat Commun 2020 (PMID 33298915, PMC7726561, PXD017839 DIA + PXD017824 DDA;
+      CC-BY 4.0). Label-free Q Exactive Plus DIA-MS (24 m/z fixed windows, HCD, unalkylated,
+      W6/32 conformational capture) across 12 temperatures (37-73 C, 10 min heat shock, 3
+      biological replicates) on C1R-A*02:01 and C1R-B*07:02, plus 5 min vs 10 min incubation
+      pilot (37/60/70/80 C) and PEAKS 1% FDR DDA spectral libraries (BB7.2 and W6/32).
+      Biognosys iRT peptides are tagged technical_standard_irt; per PMC7726561 Methods, peak
+      areas with Skyline Library Dot Product < 0.8 are marked missing/unobserved (#1848).
+
+  - dataset_id: dc24_2026_zenoswath_thermostability
+    pmid: 43223375
+    study_label: "Shahbazy 2026 — Mouse DC2.4 ZenoSWATH-DIA immunopeptidome thermostability curves (37-73 C, PXD057919)"
+    source_adapter: dc24_2026_zenoswath_thermostability
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "DC2.4"
+    source_tissue: "Murine C57BL/6 bone-marrow dendritic cell line"
+    source_organism: "Mus musculus"
+    mhc_species: "Mus musculus"
+    instrument: "ZenoTOF 7600"
+    fragmentation: "CID"
+    acquisition_mode: "ZenoSWATH"
+    ion_mobility_mode: "none"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "unalkylated"
+    fdr_tier: "moderate_le_5pct"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "28-14-8S;Y-3"
+    search_engine: "DIA-NN 1.8.0"
+    search_mode: "spectral_library"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD057919
+    organism_name: "Mus musculus"
+    mhc_class: "I"
+    quantification_method: "ZenoSWATH_DIA_DIANN_precursor_quantity_thermal_gradient"
+    measured_pools:
+      - hla_class_i_elution
+      - hla_class_i_pulsed_viral_peptides
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "public_pride_deposit"
+    source_assets:
+      - filename: "S3_DIA-NN_ZenoSWATH_SL-MSFrgg_DC24_VACV_rawoutput.xlsx"
+        role: "dc24_vacv_zenoswath_37_73c_diann_rawoutput"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2026/12/PXD057919/S3_DIA-NN_ZenoSWATH_SL-MSFrgg_DC24_VACV_rawoutput.xlsx"
+        sha256: "35b4c63d6cf1020961cbb06b1938be7c79f21e6dd6399a33e5bcb851bbfded0d"
+        size_bytes: 16889672
+    notes: >
+      Shahbazy, Croft & Purcell, Mol Cell Proteomics 2026 (PMID 43223375,
+      doi:10.1016/j.mcpro.2026.101734, PXD057919). SCIEX ZenoTOF 7600 ZenoSWATH-DIA (75 x 8 Da
+      windows, CID, 10% acetic acid, unalkylated, 28-14-8S + Y-3 capture) across 10 temperatures
+      (37-73 C, 10 min heat shock, 3 biological replicates) on mouse C57BL/6 DC2.4 (CVCL_J409,
+      H2-Db/H2-Kb) pulsed with 110 Vaccinia virus peptides. Endogenous mouse ligands stay in
+      hla_class_i_elution (endogenous_whole_cell); pulsed VACV peptides route to
+      hla_class_i_pulsed_viral_peptides (exogenous_peptide_loading); Biognosys iRT rows are
+      tagged technical_standard_irt (#1848).
+
+  - dataset_id: dc24_2026_mrmhr_thermostability
+    pmid: 43223375
+    study_label: "Shahbazy 2026 — Mouse DC2.4 targeted MRMHR VACV thermostability curves (37-73 C, PXD058188)"
+    source_adapter: dc24_2026_mrmhr_thermostability
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "exogenous_peptide_loading"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "DC2.4"
+    source_tissue: "Murine C57BL/6 bone-marrow dendritic cell line"
+    source_organism: "Vaccinia virus"
+    mhc_species: "Mus musculus"
+    instrument: "ZenoTOF 7600"
+    fragmentation: "CID"
+    acquisition_mode: "MRMHR"
+    ion_mobility_mode: "none"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "unalkylated"
+    fdr_tier: "unknown"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "28-14-8S;Y-3"
+    search_engine: "Skyline 22.2"
+    search_mode: "spectral_library"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD058188
+    organism_name: "Mus musculus"
+    mhc_class: "I"
+    quantification_method: "MRMHR_Skyline_targeted_area_thermal_gradient"
+    measured_pools:
+      - hla_class_i_pulsed_viral_peptides
+    quantity_kinds:
+      - area
+    measurement_units:
+      - peak_area
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "public_pride_deposit"
+    source_assets:
+      - filename: "Skyline_MRMHR_SearchResults_VACV_rawreport.xlsx"
+        role: "dc24_vacv_mrmhr_37_73c_skyline_report"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2026/12/PXD058188/Skyline_MRMHR_SearchResults_VACV_rawreport.xlsx"
+        sha256: "58bed89fa99763bad53ddcfa27c1cd9ffb482e4602ed8e39a0c7436ce5694d88"
+        size_bytes: 919951
+    notes: >
+      Companion targeted ZenoTOF 7600 MRMHR (PRM) thermostability validation of 110 Vaccinia
+      virus peptides pulsed onto mouse DC2.4 cells (37-73 C x 3 replicates plus 37 C SWATH
+      reference runs; PMID 43223375, doi:10.1016/j.mcpro.2026.101734, PXD058188). Biognosys
+      iRT rows are tagged technical_standard_irt (#1848).
+
+  - dataset_id: hla_ligand_atlas_2025_dia
+    pmid: 40887106
+    study_label: "HLA Ligand Atlas DIA 2025 — Benign human autopsy organs & JY dilutions (OpenSWATH DIA, PXD024837/PXD024809)"
+    source_adapter: hla_ligand_atlas_2025_dia
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Fusion Lumos"
+    fragmentation: "HCD"
+    acquisition_mode: "DIA"
+    ion_mobility_mode: "none"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "unalkylated"
+    fdr_tier: "moderate_le_5pct"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "OpenSWATH;PyProphet;TRIC"
+    search_mode: "spectral_library"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD024837
+      - PXD024809
+      - PMC12406853
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "OpenSWATH_PyProphet_DIA_intensity"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+    measurement_units:
+      - arbitrary_intensity
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "AUT01-DN12_peptide_quantities.csv"
+        role: "aut01_dn12_multi_organ_dia_quantities"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2025/09/PXD024837/AUT01-DN12_peptide_quantities.csv"
+        sha256: "bc08e94a913f96a8c428c652d1a72ae85c2266121db5c3beb2496a160e5ccaf4"
+        size_bytes: 42016583
+      - filename: "A02_peptide_quantities.csv"
+        role: "hla_a02_four_donor_multi_organ_dia_quantities"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2025/09/PXD024837/A02_peptide_quantities.csv"
+        sha256: "8a385217037ee8ab5c0857370da273d3e7bd4babe940e5685938fc78c14e8bed"
+        size_bytes: 45241671
+      - filename: "Dilute_peptide_quantities.csv"
+        role: "jy_5point_dilution_dia_quantities"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/09/PXD024809/Dilute_peptide_quantities.csv"
+        sha256: "646f8054ca9f60d9ebad46722a994c507c0b30c0c897a75df356586f0bfcccb8"
+        size_bytes: 13073500
+    notes: >
+      HLA Ligand Atlas DIA benchmark (PMID 40887106, PMC12406853, PXD024837 + PXD024809; CC-BY
+      4.0). Orbitrap Fusion Lumos W6/32 DIA across 4 benign autopsy donors (AUT01-DN04, DN12,
+      DN14, DN15; 9 organs) plus 5-point JY EBV-LCL dilution series (10 runs). Overlapping DN12
+      runs between DN12 and A02 exports are deduplicated keeping full-haplotype DN12 rows first;
+      OpenSWATH RT (seconds) is converted to minutes; only peak-group detected rows with non-null
+      PyProphet m_score (<= 5% FDR) and positive intensity are admitted (#1848).
+
+  - dataset_id: c1r_2023_dia_purcell
+    pmid: 36796644
+    study_label: "Shahbazy 2023 — C1R-A*02:01 & C1R-B*57:01 multi-engine DIA benchmark & titration (PXD034539)"
+    source_adapter: c1r_2023_dia_purcell
+    ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "mhc_transfectant"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "C1R"
+    source_tissue: "EBV-transformed B lymphoblastoid cell line"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Q Exactive Plus"
+    fragmentation: "HCD"
+    acquisition_mode: "DIA"
+    ion_mobility_mode: "none"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "unalkylated"
+    fdr_tier: "strict_le_1pct"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "Skyline;Spectronaut;DIA-NN;PEAKS"
+    search_mode: "spectral_library"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD034539
+      - PMC10060114
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "DIA_multi_engine_binary_detection_benchmark"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - other
+    measurement_units:
+      - relative_abundance
+    quantity_scales:
+      - relative
+    censoring_policy: "observed_detections_only"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "ResultsSummary_C1R-A0201_DIA_analysis.csv"
+        role: "c1r_a0201_dia_4engine_summary"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2023/02/PXD034539/ResultsSummary_C1R-A0201_DIA_analysis.csv"
+        sha256: "753b2f6b60cdd6f958296871c175de6dac47839f72ca042b286d4ac78377c928"
+        size_bytes: 844816
+      - filename: "ResultsSummary_C1R-B5701_DIA_analysis.csv"
+        role: "c1r_b5701_dia_4engine_summary"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2023/02/PXD034539/ResultsSummary_C1R-B5701_DIA_analysis.csv"
+        sha256: "4c5c1b42ea5929183894145678aa6f11b5f240f0b8090130e3b1dc836cd6884f"
+        size_bytes: 677311
+      - filename: "summary_results_C1RA0201_againstHybridSpecLib.csv"
+        role: "c1r_a0201_dia_hybrid_library_summary"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2023/02/PXD034539/summary_results_C1RA0201_againstHybridSpecLib.csv"
+        sha256: "c633e10557044701fafc8f43979b1dc1b6555d326d57b5d70ff1e43ebb397f35"
+        size_bytes: 1430665
+      - filename: "summary_results_C1RB5701_againstHybridSpecLib.csv"
+        role: "c1r_b5701_dia_hybrid_library_summary"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2023/02/PXD034539/summary_results_C1RB5701_againstHybridSpecLib.csv"
+        sha256: "b6b9ebb7b41bf229c9ac2db77baa6108a1821cdf6b871f9a9b20590674b546b3"
+        size_bytes: 1171044
+      - filename: "ResultsSummary_TitrationData_C1R-B5701_DIA_analysis.xlsx"
+        role: "c1r_b5701_dia_titration_4engine"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2023/02/PXD034539/ResultsSummary_TitrationData_C1R-B5701_DIA_analysis.xlsx"
+        sha256: "1c3d0def08d27041eae35168e080f9c1f00421debc734b8dc0dd779c949e1c87"
+        size_bytes: 4524122
+    notes: >
+      Shahbazy et al., Mol Cell Proteomics 2023 (PMID 36796644, PMC10060114,
+      doi:10.1016/j.mcpro.2023.100515, PXD034539; CC-BY 4.0). Multi-engine (Skyline,
+      Spectronaut, DIA-NN, PEAKS) DIA detection benchmark on C1R-A*02:01 and C1R-B*57:01
+      (specific and hybrid spectral libraries plus 6-point dilution titration series) (#1848).
+
+  - dataset_id: santambrogio_2021_mouse_iab_dia
+    pmid: 33725478
+    study_label: "Clement/Santambrogio 2021 — Mouse C57BL/6 vs Ob/Ob spleen H2-IAb MHC-II DIA (PXD023581)"
+    source_adapter: santambrogio_2021_mouse_iab_dia
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_tissue: "spleen"
+    source_organism: "Mus musculus"
+    mhc_species: "Mus musculus"
+    instrument: "Q Exactive HF"
+    fragmentation: "HCD"
+    acquisition_mode: "DIA"
+    ion_mobility_mode: "none"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "alkylated"
+    fdr_tier: "strict_le_1pct"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "M5/114"
+    search_engine: "PEAKS Studio 10.5"
+    search_mode: "spectral_library"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD023581
+      - PMC8046741
+    organism_name: "Mus musculus"
+    mhc_class: "II"
+    quantification_method: "DIA_PEAKS_mzid_psm_count"
+    measured_pools:
+      - hla_class_ii_elution
+    quantity_kinds:
+      - psm_count
+    measurement_units:
+      - psm_count
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "public_pride_deposit"
+    source_assets:
+      - filename: "peptides_Control_BL6_DIA_Rep1.mzid.gz"
+        role: "bl6_control_dia_rep1"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2021/03/PXD023581/peptides_Control_BL6_DIA_Rep1.mzid.gz"
+        sha256: "b0b51c7ea32997b0c76ad5ecd7bac21da0e368580ba3ee39bb5ffb2abef63f0c"
+        size_bytes: 60414
+      - filename: "peptides_Control_BL6_DIA_Rep2.mzid.gz"
+        role: "bl6_control_dia_rep2"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2021/03/PXD023581/peptides_Control_BL6_DIA_Rep2.mzid.gz"
+        sha256: "d5e4103946398fc604d759bc6954d6d69e072d568f13544282134e177de614c1"
+        size_bytes: 80770
+      - filename: "peptides_Control_BL6_DIA_Rep3.mzid.gz"
+        role: "bl6_control_dia_rep3"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2021/03/PXD023581/peptides_Control_BL6_DIA_Rep3.mzid.gz"
+        sha256: "fb12edea504b344e7eae4f8d98b153e5fb77702b502e55562f39681546ec3006"
+        size_bytes: 126457
+      - filename: "peptides_OB_OB_DIA_Rep1.mzid.gz"
+        role: "ob_ob_dia_rep1"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2021/03/PXD023581/peptides_OB_OB_DIA_Rep1.mzid.gz"
+        sha256: "4c79ef17bb728509cf68fac542e5eb1b0825ab3dc6656b89925857c12a949285"
+        size_bytes: 70859
+      - filename: "peptides_OB_OB_DIA_Rep2.mzid.gz"
+        role: "ob_ob_dia_rep2"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2021/03/PXD023581/peptides_OB_OB_DIA_Rep2.mzid.gz"
+        sha256: "53326c8b937fa2ff80203e61040d429a65beb47d62da8ab3670e61d322e516f8"
+        size_bytes: 134580
+      - filename: "peptides_OB_OB_DIA_Rep3.mzid.gz"
+        role: "ob_ob_dia_rep3"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2021/03/PXD023581/peptides_OB_OB_DIA_Rep3.mzid.gz"
+        sha256: "4e949cd90a716dc4ff522cf114f107a980c6e80ddbf1a184855dafa3a4ac38c0"
+        size_bytes: 82591
+    notes: >
+      Clement/Santambrogio et al., Immunity 2021 (PMID 33725478, PMC8046741, PXD023581).
+      Primary mouse spleen MHC-II (H2-IAb, M5/114 capture) Q Exactive HF DIA-MS (PEAKS Studio
+      10.5 mzIdentML exports) comparing C57BL/6 control vs leptin-deficient Ob/Ob mice (#1848).
+
+  - dataset_id: excedion_2025_ethcd_hla
+    pmid: 40812732
+    study_label: "Excedion 2025 — Orbitrap Excedion Pro paired EThcD vs HCD HLA-I on JY, GR, Jurkat (PXD064573)"
+    source_adapter: excedion_2025_ethcd_hla
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Orbitrap Excedion Pro"
+    fragmentation: "EThcD"
+    acquisition_mode: "DDA"
+    ion_mobility_mode: "none"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "open_cysteinylation"
+    fdr_tier: "strict_le_1pct"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "FragPipe 22.0;MSFragger"
+    search_mode: "database_search"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD064573
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "FragPipe_PSM_count_EThcD_vs_HCD"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - psm_count
+    measurement_units:
+      - psm_count
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "Immunopeptidomics_data.xlsx"
+        role: "excedion_jy_gr_jurkat_ethcd_hcd_psms"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/09/PXD064573/Immunopeptidomics_data.xlsx"
+        sha256: "3e16bf2dfc29ee78b2dbbc28dcfac9ecf3664b25a016e2d9a7038121eee6d8fe"
+        size_bytes: 33876930
+      - filename: "Immunopeptidomics_PTMs_data.xlsx"
+        role: "excedion_jy_gr_ethcd_hcd_ptm_psms"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/09/PXD064573/Immunopeptidomics_PTMs_data.xlsx"
+        sha256: "3a844f35912669b79808037fb9c28558a1d8af2c2b60fd8c39efd7fc2d92856a"
+        size_bytes: 152536
+    notes: >
+      Orbitrap Excedion Pro paired EThcD (SA30) vs HCD W6/32 immunopeptidomics benchmark across
+      JY, GR, and Jurkat cell lines (PMID 40812732, doi:10.1016/j.mcpro.2025.101049, PXD064573;
+      CC-BY 4.0). FragPipe 22.0 PSM exports aggregated to precursor PSM counts; Retention in
+      seconds on main workbook (/ 60.0) and 1e4*seconds on PTM workbook (/ 600000.0) (#1848).
+
+  - dataset_id: panc1_2025_zenoswath_brp
+    pmid: 40639727
+    study_label: "PANC-1 2025 — ZenoSWATH-DIA vs DDA low-input (± IFN-gamma) & bRP library (PXD054360/PXD054417)"
+    source_adapter: panc1_2025_zenoswath_brp
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    cell_line_name: "PANC-1"
+    source_tissue: "Pancreatic ductal adenocarcinoma"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "ZenoTOF 7600"
+    fragmentation: "CID"
+    acquisition_mode: "ZenoSWATH"
+    ion_mobility_mode: "none"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "unalkylated"
+    fdr_tier: "strict_le_1pct"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "DIA-NN;FragPipe;MSFragger"
+    search_mode: "spectral_library"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD054360
+      - PXD054417
+    organism_name: "Homo sapiens"
+    mhc_class: "I"
+    quantification_method: "ZenoSWATH_DIA_vs_DDA_and_bRP_library"
+    measured_pools:
+      - hla_class_i_elution
+    quantity_kinds:
+      - intensity
+      - psm_count
+    measurement_units:
+      - arbitrary_intensity
+      - psm_count
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "Panc1_HLAp_Small_DIA_DIANN_main_Report.tsv"
+        role: "panc1_low_input_zenoswath_dia_diann"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2025/07/PXD054417/Panc1_HLAp_Small_DIA_DIANN_main_Report.tsv"
+        sha256: "406b0a023f1a8f321afb5f0857efee5c7d43586acdedd722f531a9fc77903ef7"
+        size_bytes: 50474466
+      - filename: "Panc1_HLAp_Small_input_DDA_FragPipe_combined_peptide_output.tsv"
+        role: "panc1_low_input_dda_fragpipe"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2025/07/PXD054360/Panc1_HLAp_Small_input_DDA_FragPipe_combined_peptide_output.tsv"
+        sha256: "b432689b17561f941e9ae9430bb90fc68ea514ed4984dc9cd09c0f67986b686a"
+        size_bytes: 3611342
+      - filename: "Panc1_HLAp_HPH_RP_Library_FragPipe_peptide_output.tsv"
+        role: "panc1_high_ph_rp_dda_library"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2025/07/PXD054360/Panc1_HLAp_HPH_RP_Library_FragPipe_peptide_output.tsv"
+        sha256: "2a550bf734cda59c9f41883077ed6472ef42e34945db5271b9fbadc731bcb530"
+        size_bytes: 3409852
+    notes: >
+      Deep PANC-1 (CVCL_0480, HLA-A*02:01;A*11:01;B*38:01;C*12:03) HLA-I ZenoTOF 7600 study
+      (PMID 40639727, doi:10.1016/j.mcpro.2025.101030, PXD054360 + PXD054417; CC-BY 4.0): deep
+      high-pH reversed-phase (bRP) fractionated DDA library plus 18 matched low-input DDA vs
+      ZenoSWATH-DIA runs (0h vs 72h IFN-gamma x 1e6/5e6/1e7 cells x 3 replicates). Acquisition-
+      agnostic sample_label enables exact 18-run dia_vs_dda and cytokine_stimulation pairing;
+      Biognosys iRT rows are tagged technical_standard_irt (#1848).
+
+  - dataset_id: zenotof_2026_excid_phospho
+    pmid: null
+    study_label: "ZenoTOF 2026 — C1R-A*02:01 (I/II) & PANC-1 (± IFN-gamma) ZrIMAC ExCID vs CID phospho (PXD070392)"
+    source_adapter: zenotof_2026_excid_phospho
+    ingestion_status: "ingestible"
+    quantification_level: "peptide"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "ZenoTOF 7600"
+    fragmentation: "ExCID"
+    acquisition_mode: "DDA"
+    ion_mobility_mode: "none"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "unalkylated"
+    fdr_tier: "strict_le_1pct"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32;B7/21;SPV-L3;LB3.1"
+    search_engine: "FragPipe 22.0;MSFragger"
+    search_mode: "database_search"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD070392
+    organism_name: "Homo sapiens"
+    mhc_class: "mixed"
+    quantification_method: "FragPipe_ExCID_vs_CID_ZrIMAC_intensity"
+    measured_pools:
+      - hla_class_i_elution
+      - hla_class_ii_elution
+      - hla_class_i_phospho_zrimac
+      - hla_class_ii_phospho_zrimac
+    quantity_kinds:
+      - intensity
+      - psm_count
+    measurement_units:
+      - arbitrary_intensity
+      - psm_count
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "public_pride_deposit"
+    source_assets:
+      - filename: "240731_C1RA2_I-II_ZrIMAC_CID-ExCID_Acq_231225_FP22_peptides.tsv"
+        role: "c1r_a0201_class1_class2_zrimac_cid_excid"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2026/12/PXD070392/240731_C1RA2_I-II_ZrIMAC_CID-ExCID_Acq_231225_FP22_peptides.tsv"
+        sha256: "2f7854ba6ca4c859aae797b5c52a3a85af2a640c8193f1d7b5a6d996a4d39c44"
+        size_bytes: 6409089
+      - filename: "250308_Panc1_IFNg_ZrIMAC_CID-ExCID_Acq_250305_FP22_peptides.tsv"
+        role: "panc1_ifng_class1_zrimac_cid_excid"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2026/12/PXD070392/250308_Panc1_IFNg_ZrIMAC_CID-ExCID_Acq_250305_FP22_peptides.tsv"
+        sha256: "be9f3d523ae6349a39af0dba5a7c9aa0d8ffaa2500a2424dc5b050e532964cad"
+        size_bytes: 7636362
+    notes: >
+      SCIEX ZenoTOF 7600 hybrid EAD+CID (ExCID) vs CID immunopeptidomics and ZrIMAC
+      phosphopeptide enrichment on C1R-A*02:01 (HLA-I W6/32 and HLA-II B7/21+SPV-L3+LB3.1) and
+      PANC-1 (± 72h IFN-gamma) (PRIDE PXD070392, FragPipe 22.0). ZrIMAC pSTY arms are segregated
+      into *_phospho_zrimac measured pools distinct from total elution arms (#1848).
+
+  - dataset_id: impens_2026_micro_ip_timstof
+    pmid: 42155729
+    study_label: "Impens 2026 — timsTOF SCP 96-well micro-IP (JY I/II, HeLa, U-937 ± BCG/Listeria, PXD062352)"
+    source_adapter: impens_2026_micro_ip_timstof
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "timsTOF SCP"
+    fragmentation: "CID"
+    acquisition_mode: "DDA-PASEF"
+    ion_mobility_mode: "TIMS"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "open_cysteinylation"
+    fdr_tier: "strict_le_1pct"
+    prep_protocol: "low_input_micro_ip"
+    ip_antibody: "W6/32;PdV5.2"
+    search_engine: "MSFragger;Comet;Sage;PEAKS;TIMS2Rescore"
+    search_mode: "database_search"
+    rescoring_method: "tims2rescore"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD062352
+    organism_name: "Homo sapiens"
+    mhc_class: "mixed"
+    quantification_method: "TIMS2Rescore_multiengine_DDA_PASEF_psm_count"
+    measured_pools:
+      - hla_class_i_elution
+      - hla_class_ii_elution
+    quantity_kinds:
+      - psm_count
+    measurement_units:
+      - psm_count
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "File_Overview.xlsx"
+        role: "run_sample_overview"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2026/04/PXD062352/File_Overview.xlsx"
+        sha256: "2009cb158434530db9084c2838ef3f26ad635999c2ac1fdbdf1bd993647d0327"
+        size_bytes: 14041
+      - filename: "JY_class_I_all_dilutions_psms.txt"
+        role: "jy_class1_dilution_psms"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2026/04/PXD062352/JY_class_I_all_dilutions_psms.txt"
+        sha256: "acbd87a5b3dd3d05a5d6eb5f66aeff69f9bf6fe6372da93658ce263a959663c1"
+        size_bytes: 278450957
+      - filename: "JY_class_II_all_dilutions_psms.txt"
+        role: "jy_class2_dilution_psms"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2026/04/PXD062352/JY_class_II_all_dilutions_psms.txt"
+        sha256: "30fc9efd53d3f1e7f9f75c0f62c5e23c0d41046743a43bda8614d522c31a1a66"
+        size_bytes: 147478938
+      - filename: "HeLa_class_I_all_dilutions_psms.txt"
+        role: "hela_class1_dilution_psms"
+        url: "https://ftp.pride.ebi.ac.uk/pride/data/archive/2026/04/PXD062352/HeLa_class_I_all_dilutions_psms.txt"
+        sha256: "6c7e6785ff7442fc6edc2ecbe3fa8623f78ceb0f4f1ab05926bad95c2adb1011"
+        size_bytes: 101626082
+      - filename: "U937_class_I_all_dilutions_psms.txt"
+        role: "u937_class1_dilution_psms"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2026/04/PXD062352/U937_class_I_all_dilutions_psms.txt"
+        sha256: "a7d78eefc7750fd7c81457ca6494bfbaff3d59b1b910560904a39aa56f1c2d5f"
+        size_bytes: 110213517
+      - filename: "U937_BCG_infection_psms.txt"
+        role: "u937_bcg_infection_psms"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2026/04/PXD062352/U937_BCG_infection_psms.txt"
+        sha256: "e0ba15e6a86e11661a1ce31a2a12645e1a63d5c71264d221108cca777f991a17"
+        size_bytes: 78555136
+      - filename: "U937_Listeria_infection_psms.txt"
+        role: "u937_listeria_infection_psms"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2026/04/PXD062352/U937_Listeria_infection_psms.txt"
+        sha256: "c2e603cac1283f78728196ec24a63881aabaa232834ada4a8e2f972214477fbc"
+        size_bytes: 75975416
+    notes: >
+      Impens lab 96-well micro-IP timsTOF SCP DDA-PASEF + TIMS2Rescore benchmark (PMID 42155729,
+      doi:10.1016/j.mcpro.2026.101590, PXD062352; CC-BY 4.0). Covers JY Class I (W6/32) &
+      Class II (PdV5.2), HeLa Class I, and U-937 Class I dilution series (0.5M-32M cells) plus
+      U-937 Mycobacterium bovis BCG and Listeria monocytogenes infection cohorts with empirical
+      RT, 1/K0 ion mobility, peptide_qval, peptide_PEP, and bacterial source_organism (#1848).
+
+  - dataset_id: dmso_2026_hla_supercharging
+    pmid: 41893728
+    study_label: "DMSO 2026 — B-LCL ± 5% DMSO ESI supercharging HLA-I & HLA-II (PXD072997)"
+    source_adapter: dmso_2026_hla_supercharging
+    ingestion_status: "ingestible"
+    quantification_level: "precursor"
+    is_imputed: false
+    is_match_between_runs: false
+    processing_pathway: "endogenous_whole_cell"
+    mhc_construct: "native_endogenous"
+    extraction_method: "whole_cell_ip"
+    source_tissue: "EBV-transformed B lymphoblastoid cell line"
+    source_organism: "Homo sapiens"
+    mhc_species: "Homo sapiens"
+    instrument: "Q Exactive HF"
+    fragmentation: "HCD"
+    acquisition_mode: "DDA"
+    ion_mobility_mode: "none"
+    ms1_resolution_tier: "high_res"
+    alkylation_state: "alkylated"
+    fdr_tier: "strict_le_1pct"
+    prep_protocol: "acid_elution_ip"
+    ip_antibody: "W6/32"
+    search_engine: "PEAKS 12"
+    search_mode: "database_search"
+    ms_id_evidence: "msms"
+    source_accessions:
+      - PXD072997
+      - PMC13030240
+    organism_name: "Homo sapiens"
+    mhc_class: "mixed"
+    quantification_method: "PEAKS12_DDA_area_5pct_DMSO_supercharging"
+    measured_pools:
+      - hla_class_i_elution
+      - hla_class_ii_elution
+    quantity_kinds:
+      - area
+    measurement_units:
+      - peak_area
+    quantity_scales:
+      - raw
+    censoring_policy: "observed_detections_only"
+    license_status: "cc_by_4_0"
+    source_assets:
+      - filename: "ClassI_peptides.csv"
+        role: "blcl_class1_ctrl_vs_5pct_dmso"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2026/03/PXD072997/ClassI_peptides.csv"
+        sha256: "b6f7134fd4b39b7724816a585366f32780d037934c02da8174a062e2d8d98c43"
+        size_bytes: 1012730
+      - filename: "ClassII_peptides.csv"
+        role: "blcl_class2_ctrl_vs_5pct_dmso"
+        url: "http://ftp.pride.ebi.ac.uk/pride/data/archive/2026/03/PXD072997/ClassII_peptides.csv"
+        sha256: "379a25f7ba8b6b854c65a52af6590b71c1daa758d12f4e82cf380fc35aa3b0ed"
+        size_bytes: 2165729
+    notes: >
+      Mobile-phase 5% DMSO ESI supercharging paired benchmark on B-LCL (HLA-A*01:01;B*08:01;
+      C*07:01 and HLA-DRB1*01:01; PMID 41893728, PMC13030240, PXD072997; CC-BY 4.0). Q Exactive
+      HF DDA, 10 mM 2-chloroacetamide lysis-buffer alkylation, PEAKS 12 1% peptide FDR, 3
+      control vs 3 DMSO technical replicates across both Class I and Class II (#1848).
