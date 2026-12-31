@@ -536,3 +536,163 @@ def test_parse_excedion_panc1_zenotof_impens_dmso_fixtures(tmp_path: Path) -> No
     dmso_r = df_dm.loc[df_dm["condition_id"] == "dmso2026_class1_dmso"].iloc[0]
     assert dmso_r["control_condition_id"] == "dmso2026_class1_ctrl"
     assert dmso_r["mhc_allele_set"] == "HLA-A*01:01;HLA-B*08:01;HLA-C*07:01"
+    assert dmso_r["cell_line_name"] == "B-LCL"
+    assert dmso_r["source_tissue"] == "blood"
+
+
+def test_phase2b_expression_linkage_and_c1r_class2_pairing_1867() -> None:
+    """#1867: underscore human tissue aliases, DC2.4/B-LCL RNA anchors, and C1R Class II pairing."""
+    from hitlist.line_expression import (
+        resolve_gtex_tissue_key,
+        resolve_hpa_tissue_key,
+        resolve_sample_expression_anchor,
+        resolve_species_tissue_key,
+    )
+    from hitlist.quantitative_ms import _C1R_HLA2
+
+    # 1. Underscore canonical organ keys resolve cleanly to HPA/GTEx Tier-5 profiles.
+    assert resolve_hpa_tissue_key("bone_marrow") == "HPA:bone marrow"
+    assert resolve_hpa_tissue_key("lymph_node") == "HPA:lymph node"
+    assert resolve_gtex_tissue_key("small_intestine") == "GTEx:Small Intestine - Terminal Ileum"
+    assert resolve_gtex_tissue_key("skeletal_muscle") == "GTEx:Muscle - Skeletal"
+
+    avail = frozenset(
+        {
+            ("HPA:bone marrow", "hpa_tissue"),
+            ("HPA:lymph node", "hpa_tissue"),
+            ("GTEx:Small Intestine - Terminal Ileum", "gtex_rnaseq"),
+            ("Mus musculus:spleen", "reference_rnaseq"),
+            ("GM12878", "encode_rnaseq"),
+            ("C1R", "packaged_rnaseq"),
+            ("JY", "packaged_rnaseq"),
+        }
+    )
+    sreg = SampleRegistry(available_rna_profiles=avail)
+
+    assert sreg.resolve_expression(
+        species_apc="Homo sapiens",
+        sample_label="AUT01-DN04 bone_marrow W6/32 DIA tech1",
+        source_tissue="bone_marrow",
+    ) == ("HPA:bone marrow", 5, "hpa_tissue")
+    assert sreg.resolve_expression(
+        species_apc="Homo sapiens",
+        sample_label="AUT01-DN12 lymph_node W6/32 DIA tech1",
+        source_tissue="lymph_node",
+    ) == ("HPA:lymph node", 5, "hpa_tissue")
+    assert sreg.resolve_expression(
+        species_apc="Homo sapiens",
+        sample_label="AUT01-DN12 small_intestine W6/32 DIA tech1",
+        source_tissue="small_intestine",
+    ) == ("GTEx:Small Intestine - Terminal Ileum", 5, "gtex_rnaseq")
+
+    # 2a. Mouse DC2.4 and hematopoietic bone_marrow resolve to Mus musculus:spleen at Tier 5,
+    # while mesenchymal bone_connective (fibrosarcoma) does NOT falsely map to spleen.
+    assert resolve_species_tissue_key("Mus musculus", "DC2.4") == "Mus musculus:spleen"
+    assert sreg.resolve_expression(
+        species_apc="Mus musculus",
+        sample_label="DC2.4 thermal 53C 10min r1",
+        cell_line_name="DC2.4",
+        source_tissue="bone marrow",
+    ) == ("Mus musculus:spleen", 5, "reference_rnaseq")
+    assert sreg.resolve_expression(
+        species_apc="Mus musculus",
+        sample_label="DC2.4 thermal 53C 10min r1",
+        cell_line_name="DC2.4",
+        source_tissue="other",
+    ) == ("Mus musculus:spleen", 5, "reference_rnaseq")
+    assert sreg.resolve_expression(
+        species_apc="Mus musculus",
+        sample_label="MC57G fibrosarcoma",
+        cell_line_name="MC57G",
+        source_tissue="bone_connective",
+    ) == ("", 6, "none")
+
+    # 2b. Unnamed B-LCL (dmso_2026) and unanchored registered EBV-LCLs (GD149) resolve to
+    # Tier-3 GM12878, without hijacking exact-line anchors or multi-line labels.
+    assert sreg.resolve_expression(
+        species_apc="Homo sapiens",
+        sample_label="B-LCL HLA-I 5% DMSO Rep1",
+        cell_line_name="B-LCL",
+        source_tissue="blood",
+    ) == ("GM12878", 3, "encode_rnaseq")
+    assert sreg.resolve_expression(
+        species_apc="Homo sapiens",
+        sample_label="GD149 HLA-II",
+        cell_line_name="GD149",
+        source_tissue="blood",
+    ) == ("GM12878", 3, "encode_rnaseq")
+    jy_a = resolve_sample_expression_anchor(
+        "JY B-LCL", cell_name="JY", available_profiles=avail, species="Homo sapiens"
+    )
+    assert (jy_a.expression_key, jy_a.expression_match_tier) == ("JY", 1)
+    c1r_a2 = resolve_sample_expression_anchor(
+        "C1R-A*02:01 HLA-II total CID r1",
+        cell_name="C1R-A*02:01",
+        engineered=False,
+        available_profiles=avail,
+        species="Homo sapiens",
+    )
+    assert (c1r_a2.expression_key, c1r_a2.expression_match_tier) == ("C1R", 2)
+    multi = resolve_sample_expression_anchor(
+        "JY / C1R B-LCL mix", available_profiles=avail, species="Homo sapiens"
+    )
+    assert multi.expression_match_tier == 6
+
+    # 3. C1R Class II carries verified IPD-IMGT/HLA IHW09208 paired heterodimers (DR + DQ + DP).
+    from dataclasses import dataclass
+
+    from hitlist.training_export import expand_allele_set_tokens
+
+    assert set(_C1R_HLA2.split(";")) == {
+        "HLA-DRB1*12:01",
+        "HLA-DRB3*02:02",
+        "HLA-DQA1*05:05/DQB1*03:01",
+        "HLA-DPA1*02:01/DPB1*04:01",
+        "HLA-DPA1*02:01/DPB1*04:02",
+    }
+    expanded = expand_allele_set_tokens(_C1R_HLA2)
+    assert len(expanded) == 5
+
+    @dataclass
+    class _Chain:
+        gene: str
+
+    @dataclass
+    class _Ecto:
+        allele: str
+        mhc_class: str = "II"
+        species: str = "Homo sapiens"
+        species_category: str = "human"
+        groove1: str = "G1"
+        groove2: str = "G2"
+        stalk1: str = "S1"
+        stalk2: str = "S2"
+        alpha_entry: _Chain | None = None
+        beta_entry: _Chain | None = None
+        mutations: tuple[str, ...] = ()
+
+    class _PairedClass2Catalog:
+        def resolve_ectodomain(
+            self, token: str, *, stalk_fallback: bool = True, allow_default_dra: bool = True
+        ) -> _Ecto | None:
+            tok = token.strip()
+            # Reject unpaired beta-only DP/DQ alleles (reproduces #1867 failure mode).
+            if ("DPB1" in tok and "DPA1" not in tok) or ("DQB1" in tok and "DQA1" not in tok):
+                return None
+            if tok in set(expanded):
+                gene = "DRB1" if "DRB1" in tok else ("DRB3" if "DRB3" in tok else tok[:8])
+                return _Ecto(allele=tok, alpha_entry=_Chain("A"), beta_entry=_Chain(gene))
+            return None
+
+    mb = MhcCatalogBuilder(catalog=_PairedClass2Catalog())
+    mb.register_allele_sets([_C1R_HLA2, "HLA-DPB1*04:01;HLA-DPB1*04:02"])
+    mb.finalize_table()
+    mids, status, mhc_cls = mb.resolve_allele_set(_C1R_HLA2, is_untyped_modality=False)
+    assert status == "resolved"
+    assert mhc_cls == "II"
+    assert len(mids) == 5
+    bad_mids, bad_status, _ = mb.resolve_allele_set(
+        "HLA-DPB1*04:01;HLA-DPB1*04:02", is_untyped_modality=False
+    )
+    assert bad_mids == []
+    assert bad_status == "unresolved_excluded"

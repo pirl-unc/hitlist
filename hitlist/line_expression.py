@@ -297,6 +297,8 @@ SPECIES_ORGAN_ALIASES: dict[str, str] = {
     "colon": "colon",
     "cortex": "brain",
     "cutaneous melanoma": "skin",
+    "dc 2.4": "spleen",
+    "dc2.4": "spleen",
     "dendritic cell": "spleen",
     "duodenum": "small_intestine",
     "endocrine": "adrenal_gland",
@@ -533,21 +535,24 @@ def load_expression_source_metadata() -> dict[str, dict]:
 
 
 def resolve_hpa_tissue_key(tissue_label: str | None) -> str | None:
-    """Map a tissue/lineage label to a canonical HPA v24 ``line_key`` (``HPA:<tissue>``) (#56)."""
+    """Map a tissue/lineage label to a canonical HPA v24 ``line_key`` (``HPA:<tissue>``) (#56, #1867)."""
     raw = str(tissue_label or "").strip()
     if not raw:
         return None
     if raw.startswith("HPA:"):
         return raw
     low = raw.casefold()
+    low_sp = low.replace("_", " ")
     if low in HPA_V24_TISSUE_ALIASES:
         return HPA_V24_TISSUE_ALIASES[low]
+    if low_sp in HPA_V24_TISSUE_ALIASES:
+        return HPA_V24_TISSUE_ALIASES[low_sp]
     for src in _load_sources_yaml():
         if src.get("source_id") == HPA_V24_TISSUE_SOURCE_ID:
             for cov in src.get("cell_lines_covered") or []:
                 cov_str = str(cov)
                 bare = cov_str[4:] if cov_str.startswith("HPA:") else cov_str
-                if bare.casefold() == low:
+                if bare.casefold() in {low, low_sp}:
                     return cov_str
     return None
 
@@ -556,9 +561,10 @@ def resolve_gtex_tissue_key(tissue_label: str | None) -> str | None:
     """Map a tissue/lineage label to a canonical GTEx v8 ``line_key`` (``GTEx:<tissue>``).
 
     Accepts exact ``GTEx:<tissue>`` keys, raw GTEx tissue names (e.g. ``"Liver"``,
-    ``"Whole Blood"``, ``"Brain - Cortex"``), or common hitlist ``source_tissue`` /
+    ``"Whole Blood"``, ``"Brain - Cortex"``), canonical underscore organ names
+    (e.g. ``"small_intestine"``), or common hitlist ``source_tissue`` /
     ``lineage_tissue`` aliases (e.g. ``"blood"``, ``"central nervous system (CNS)"``).
-    Returns ``None`` when no GTEx v8 tissue matches.
+    Returns ``None`` when no GTEx v8 tissue matches (#1867).
     """
     raw = str(tissue_label or "").strip()
     if not raw:
@@ -566,15 +572,18 @@ def resolve_gtex_tissue_key(tissue_label: str | None) -> str | None:
     if raw.startswith("GTEx:"):
         return raw
     low = raw.casefold()
+    low_sp = low.replace("_", " ")
     if low in GTEX_V8_TISSUE_ALIASES:
         return GTEX_V8_TISSUE_ALIASES[low]
+    if low_sp in GTEX_V8_TISSUE_ALIASES:
+        return GTEX_V8_TISSUE_ALIASES[low_sp]
     # Exact match against GTEx v8 tissue names from sources.yaml
     for src in _load_sources_yaml():
         if src.get("source_id") == GTEX_V8_SOURCE_ID:
             for cov in src.get("cell_lines_covered") or []:
                 cov_str = str(cov)
                 bare = cov_str[5:] if cov_str.startswith("GTEx:") else cov_str
-                if bare.casefold() == low:
+                if bare.casefold() in {low, low_sp}:
                     return cov_str
     return None
 
@@ -1267,6 +1276,49 @@ def _resolve_via_parent(
         current = parent
 
 
+_GENERIC_EBV_LCL_RE = re.compile(
+    r"(?<![a-z0-9])"
+    r"(?:ebv[\s_-]*lcl|b[\s_-]*lcl|ebv[\s_-]*transformed\s+b[\s_-]*lymphoblastoid)"
+    r"(?![a-z0-9])"
+)
+
+
+def _is_generic_ebv_lcl(
+    *,
+    sample_label: str,
+    cell_name: str | None,
+    lineage_tissue: str | None,
+    unresolved_reason: str | None,
+) -> tuple[bool, str]:
+    """Identify an unanchored human EBV-LCL / B-LCL eligible for Tier-3 GM12878 (#1867).
+
+    Never overrides a multi-line collision or a non-EBV registered cell line.
+    """
+    if unresolved_reason and unresolved_reason.startswith("ambiguous multi-line"):
+        return False, ""
+
+    cell_str = str(cell_name or "").strip()
+    if cell_str:
+        from .cell_name_parser import parse_cell_name
+        from .curation import canonical_binomial_species, registry_verdict
+
+        parsed_line = parse_cell_name(cell_str).cell_line_name.strip() or cell_str
+        verdict = registry_verdict(parsed_line)
+        if verdict is not None:
+            sp = canonical_binomial_species(str(verdict.get("species") or ""))
+            if bool(verdict.get("is_ebv_lcl")) and sp in {"", "Homo sapiens"}:
+                return True, parsed_line
+            return False, ""
+
+    if unresolved_reason:
+        return False, ""
+
+    for cand in (cell_str, str(sample_label or "").strip(), str(lineage_tissue or "").strip()):
+        if cand and _GENERIC_EBV_LCL_RE.search(cand.casefold()):
+            return True, cand
+    return False, ""
+
+
 def _resolve_via_class_anchor(
     entry: dict,
     available_profiles: frozenset[tuple[str, str]] | None = None,
@@ -1557,15 +1609,20 @@ def resolve_sample_expression_anchor(
                 if not sp_key:
                     continue
                 # Ordered candidate (key, backend) pairs: canonical <Binomial>:<organ>
-                # first; secondary lymphoid lymph_node -> spleen fallback; legacy Mouse:*
-                # fallback for older unit-test profile sets.
+                # first; hematopoietic bone_marrow and secondary lymphoid lymph_node ->
+                # spleen fallback (without routing skeletal/fibroblast bone_connective
+                # to spleen); legacy Mouse:* fallback for older unit-test profile sets.
+                cand_norm = cand.casefold().replace("_", " ").strip()
+                hematopoietic_spleen_fallback = sp_key == f"{sp_canon}:lymph_node" or (
+                    sp_key == f"{sp_canon}:bone" and cand_norm == "bone marrow"
+                )
                 try_pairs: list[tuple[str, str]] = [(sp_key, "reference_rnaseq")]
-                if sp_key == f"{sp_canon}:lymph_node":
+                if hematopoietic_spleen_fallback:
                     try_pairs.append((f"{sp_canon}:spleen", "reference_rnaseq"))
                 if sp_canon == "Mus musculus":
                     bare = sp_key.split(":", 1)[1].replace("_", " ")
                     try_pairs.append((f"Mouse:{bare}", "mouse_rnaseq"))
-                    if bare == "lymph node":
+                    if hematopoietic_spleen_fallback:
                         try_pairs.append(("Mouse:spleen", "mouse_rnaseq"))
                 for try_key, try_backend in try_pairs:
                     m_hit = (
@@ -1670,6 +1727,31 @@ def resolve_sample_expression_anchor(
         # authoritative biology source.
         cancer_type = cancer_type or entry.get("cancer_type") or None
         lineage_tissue = lineage_tissue or entry.get("lineage_tissue") or None
+    else:
+        # Tier 3 — unnamed B-LCL / registered human EBV-LCL without exact-line RNA
+        # resolves via the EBV-LCL class anchor (GM12878) when available (#1867).
+        is_ebv, ebv_label = _is_generic_ebv_lcl(
+            sample_label=sample_label,
+            cell_name=cell_name,
+            lineage_tissue=lineage_tissue,
+            unresolved_reason=unresolved_reason,
+        )
+        if is_ebv:
+            class_hit = _resolve_via_class_anchor({"line_family": "ebv_lcl"}, profiles_filter)
+            if class_hit is not None:
+                anchor_entry, anchor_name = class_hit
+                return SampleExpressionAnchor(
+                    expression_backend=str(anchor_entry["expression_backend"]),
+                    expression_key=str(anchor_entry["expression_key"]),
+                    expression_match_tier=3,
+                    expression_parent_key=anchor_name,
+                    source_ids=_tier_source_ids(anchor_entry, profiles_filter),
+                    reason=(
+                        f"line-family class anchor: '{ebv_label}' "
+                        f"(family 'ebv_lcl') → '{anchor_name}'"
+                    ),
+                    matched_alias=None,
+                )
 
     # Tier 4 — cancer-type surrogate (pirlygenes) via caller-supplied backend.
     if cancer_type and cancer_type_backend is not None:

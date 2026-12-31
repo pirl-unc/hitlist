@@ -133,7 +133,7 @@ lines:
     notes: "HLA-A/B low Hmy2.CIR B-lymphoblastoid host; retains weak HLA-B*35:03 / HLA-C*04:01. Packaged parental bulk RNA-seq from SRP142649 / SRR7065975 (tier 1 for parental C1R; tier 2 parent for C1R-HLA-* transfectants)."
 
   - name: "C1R-HLA"
-    aliases: ["c1r-hla", "c1r hla", "c1r.hla"]
+    aliases: ["c1r-hla", "c1r hla", "c1r.hla", "c1r-a*", "c1r-b*", "c1r-c*", "c1r.a*", "c1r.b*", "c1r.c*"]
     parent_line: "C1R"
     line_family: mono_allelic_host
     lineage_tissue: "blood, b lymphocyte"
@@ -208,14 +208,14 @@ lines:
     notes: "Donor EBV-LCL; no validated exact-line RNA source is registered. Uses GM12878 as a family surrogate."
 
   - name: "GR"
-    aliases: ["gr ebv-lcl", "gr (ebv-lcl)", "gr b-lcl"]
+    aliases: ["gr ebv-lcl", "gr (ebv-lcl)", "gr b-lcl", "gr-lcl", "gr [human lcl]", "gr"]
     parent_line: null
     line_family: ebv_lcl
     lineage_tissue: "blood, b lymphocyte"
     cancer_type: null
     expression_backend: none
     source_ids: []
-    notes: "Donor EBV-LCL. No public RNA-seq located for this donor — resolves via GM12878 tier-3 EBV-LCL class anchor."
+    notes: "Donor EBV-LCL GR (CVCL_C5VZ; Mommen 2014 PMID 24616531, Excedion 2025 PMID 40812732). Resolves via tier-3 GM12878 (#1859)."
 
   - name: "CD165"
     aliases: ["cd165 ebv-lcl", "cd165 (ebv-lcl)", "cd165 b-lcl", "cd165"]
@@ -256,16 +256,6 @@ lines:
     expression_backend: none
     source_ids: []
     notes: "Donor EBV-LCL from Chong 2018 (PMID 29242379). Resolves via tier-3 GM12878 (#56)."
-
-  - name: "GR"
-    aliases: ["gr ebv-lcl", "gr (ebv-lcl)", "gr b-lcl", "gr-lcl", "gr [human lcl]", "gr"]
-    parent_line: null
-    line_family: ebv_lcl
-    lineage_tissue: "blood, b lymphocyte"
-    cancer_type: null
-    expression_backend: none
-    source_ids: []
-    notes: "Donor EBV-LCL GR (CVCL_C5VZ; Mommen 2014 PMID 24616531, Excedion 2025 PMID 40812732). Resolves via tier-3 GM12878 (#1859)."
 
   - name: "GM12878"
     aliases: ["gm12878", "gm-12878"]

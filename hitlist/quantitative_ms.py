@@ -13949,7 +13949,11 @@ _BIOGNOSYS_IRT_PEPTIDES: frozenset[str] = frozenset(
 _C1R_A0201_HLA1 = "HLA-A*02:01;HLA-B*35:03;HLA-C*04:01"
 _C1R_B0702_HLA1 = "HLA-B*07:02;HLA-B*35:03;HLA-C*04:01"
 _C1R_B5701_HLA1 = "HLA-B*57:01;HLA-B*35:03;HLA-C*04:01"
-_C1R_HLA2 = "HLA-DPB1*04:01;HLA-DPB1*04:02"
+_C1R_HLA2 = (
+    "HLA-DRB1*12:01;HLA-DRB3*02:02;"
+    "HLA-DQA1*05:05/DQB1*03:01;"
+    "HLA-DPA1*02:01/DPB1*04:01;HLA-DPA1*02:01/DPB1*04:02"
+)
 _JY_HLA1 = "HLA-A*02:01;HLA-B*07:02;HLA-C*07:02"
 _JY_HLA2 = (
     "HLA-DPA1*01:03/DPB1*02:01;HLA-DPA1*01:03/DPB1*04:01;"
@@ -14587,7 +14591,7 @@ def parse_dc24_2026_zenoswath_thermostability(source_dir: str | Path) -> pd.Data
             "source_organism": src_org,
             "mhc_species": "Mus musculus",
             "cell_line_name": "DC2.4",
-            "source_tissue": "Murine C57BL/6 bone-marrow dendritic cell line",
+            "source_tissue": "bone marrow",
             "mhc_class": "I",
             "mhc_allele_set": _DC24_H2_I,
             "mhc_construct": "native_endogenous",
@@ -14760,7 +14764,7 @@ def parse_dc24_2026_mrmhr_thermostability(source_dir: str | Path) -> pd.DataFram
             "source_organism": np.where(is_irt, "Mus musculus", "Vaccinia virus"),
             "mhc_species": "Mus musculus",
             "cell_line_name": "DC2.4",
-            "source_tissue": "Murine C57BL/6 bone-marrow dendritic cell line",
+            "source_tissue": "bone marrow",
             "mhc_class": "I",
             "mhc_allele_set": _DC24_H2_I,
             "mhc_construct": "native_endogenous",
@@ -14920,7 +14924,7 @@ def parse_hla_ligand_atlas_2025_dia(source_dir: str | Path) -> pd.DataFrame:
                 lbl = f"JY {dil} ({conc}) DIA {trep}"
                 run_meta[r_tok] = (
                     "JY",
-                    "EBV-transformed B lymphoblastoid cell line",
+                    "blood",
                     _JY_HLA1,
                     cond,
                     lbl,
@@ -16120,7 +16124,7 @@ def parse_zenotof_2026_excid_phospho(source_dir: str | Path) -> pd.DataFrame:
                 is_excid = m.group(3) in {"EADCID", "ExCID"}
                 rep_s = f"r{m.group(4)}"
                 cell_line = "C1R-A*02:01"
-                tissue = "EBV-transformed B lymphoblastoid cell line"
+                tissue = "blood"
                 mhc_cls = "II" if is_c2 else "I"
                 allele_set = _C1R_HLA2 if is_c2 else _C1R_A0201_HLA1
                 mhc_con = "native_endogenous" if is_c2 else "mhc_transfectant"
@@ -16149,7 +16153,7 @@ def parse_zenotof_2026_excid_phospho(source_dir: str | Path) -> pd.DataFrame:
                 is_excid = m.group(3) in {"EADCID", "ExCID"}
                 rep_s = f"r{m.group(4)}"
                 cell_line = "PANC-1"
-                tissue = "Pancreatic ductal adenocarcinoma"
+                tissue = "pancreas"
                 mhc_cls = "I"
                 allele_set = _PANC1_HLA1
                 mhc_con = "native_endogenous"
@@ -16765,8 +16769,8 @@ def parse_dmso_2026_hla_supercharging(source_dir: str | Path) -> pd.DataFrame:
                         "organism_name": "Homo sapiens",
                         "source_organism": "Homo sapiens",
                         "mhc_species": "Homo sapiens",
-                        "cell_line_name": "",
-                        "source_tissue": "EBV-transformed B lymphoblastoid cell line",
+                        "cell_line_name": "B-LCL",
+                        "source_tissue": "blood",
                         "mhc_class": mhc_cls,
                         "mhc_allele_set": allele_set,
                         "mhc_construct": "native_endogenous",
