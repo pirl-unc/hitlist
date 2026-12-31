@@ -3,7 +3,7 @@
 Hitlist represents mass spectrometry (MS) immunopeptidomics, bulk shotgun
 proteomics, synthetic peptide libraries, and MS-detected antigen-processing
 assays using a single, frozen, orthogonal protocol ontology defined in
-[`hitlist/release/ms_ontology.py`](../hitlist/release/ms_ontology.py) and
+`hitlist/release/ms_ontology.py` and
 re-exported from `hitlist.release` and `hitlist.release.schema`
 (`SCHEMA_VERSION = 13`, [#1881](https://github.com/pirl-unc/hitlist/issues/1881)).
 
