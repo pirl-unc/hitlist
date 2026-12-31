@@ -4375,9 +4375,9 @@ studies:
     quantity_kinds:
       - other
     measurement_units:
-      - relative_abundance
+      - unknown
     quantity_scales:
-      - relative
+      - unknown
     censoring_policy: "observed_detections_only"
     license_status: "cc_by_4_0"
     source_assets:
@@ -5035,15 +5035,15 @@ studies:
       - PXD039584
     organism_name: "Homo sapiens"
     mhc_class: "I"
-    quantification_method: "Spectronaut16_directDIA_PEP_MS2Quantity"
+    quantification_method: "Spectronaut16_directDIA_presence_only_locale_corrupted"
     measured_pools:
       - hla_class_i_elution
     quantity_kinds:
-      - intensity
+      - other
     measurement_units:
-      - arbitrary_intensity
+      - unknown
     quantity_scales:
-      - raw
+      - unknown
     censoring_policy: "observed_detections_only"
     license_status: "public_pride_deposit"
     source_assets:
@@ -5060,7 +5060,8 @@ studies:
     notes: >
       Temponeras & Stratikos, Eur J Immunol 2023 (PMID 37134263, PXD039584). 21 Q Exactive HF-X
       Spectronaut 16 directDIA runs on A-375 melanoma cells across WT (6), ERAP1 KO (6), and
-      ERAP1 allosteric inhibitor (9) arms (#1848).
+      ERAP1 allosteric inhibitor (9) arms (#1848). Intensities quarantined to presence-only (#1875)
+      because PRIDE Search_Results.txt exhibits European-locale Excel decimal-point stripping.
 
   - dataset_id: croce_2025_jurkat_dia
     pmid: 40498839
@@ -5206,15 +5207,15 @@ studies:
       - PXD081004
     organism_name: "Homo sapiens"
     mhc_class: "II"
-    quantification_method: "FragPipe22_DIANN_HLA_DR_DIA_precursor_quantity"
+    quantification_method: "FragPipe22_DIANN_HLA_DR_DIA_presence_only_locale_corrupted"
     measured_pools:
       - hla_class_ii_elution
     quantity_kinds:
-      - intensity
+      - other
     measurement_units:
-      - arbitrary_intensity
+      - unknown
     quantity_scales:
-      - raw
+      - unknown
     censoring_policy: "observed_detections_only"
     license_status: "public_pride_deposit"
     source_assets:
@@ -5232,5 +5233,5 @@ studies:
       Primary human monocyte-derived dendritic cell HLA-DR (L243) Orbitrap Eclipse DIA cohort
       (PRIDE PXD081004, FragPipe 22 + DIA-NN, 6 HLA-DRB1*04-heterozygous donors x control vs
       SK-BR-3 lysate pulsing x 2 DIA technical replicates). Kept honestly untyped pending full
-      4-digit donor HLA-DRB1 publication; European-locale Excel-corrupted RT values (>500 min)
-      are masked to NaN (#1848).
+      4-digit donor HLA-DRB1 publication; intensities quarantined to presence-only and corrupted
+      European-locale Excel Q.Value/PEP/RT values masked to NaN before 1% FDR filtering (#1848, #1875).

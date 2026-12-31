@@ -1996,13 +1996,43 @@ def _classify_contrast_type(
     perturbation_target: str,
     condition_a: str,
     processing_pathway: str = "",
+    *,
+    perturbation_target_b: str = "",
+    perturbation_mode: str = "",
 ) -> str:
-    combined = f"{dataset_id} {perturbation_target} {condition_a}".lower()
+    # Strip shared semicolon/comma-delimited background treatments present in both arms
+    # (e.g. ``ERAP1_allotype10;IFNG`` vs ``ERAP1_allotype2;IFNG``) so a shared cytokine
+    # background never overrides the primary genetic/allotype contrast (#1874).
+    toks_a = [t.strip() for t in re.split(r"[;,]", perturbation_target or "") if t.strip()]
+    toks_b_low = {
+        t.strip().lower() for t in re.split(r"[;,]", perturbation_target_b or "") if t.strip()
+    }
+    diff_toks_a = [t for t in toks_a if t.lower() not in toks_b_low] if toks_b_low else toks_a
+    eff_target = ";".join(diff_toks_a) if diff_toks_a else perturbation_target
+
+    combined = f"{dataset_id} {eff_target} {condition_a}".lower()
+    mode_low = perturbation_mode.strip().lower()
     if any(
         tok in combined
         for tok in ("hla-dm", "hla_dm", "dodm", "h2-o", "h2o", "dp_dm", "_dm_", "dm_pos", "plus_dm")
     ):
         return "dm_editing"
+    if (
+        "erap" in processing_pathway.lower()
+        or (mode_low == "allotype_variant" and "erap" in combined)
+        or any(
+            tok in combined
+            for tok in (
+                "stamatakis_2021",
+                "stamatakis_2020",
+                "maben_2021",
+                "erap1_allotype",
+                "erap2_allotype",
+                "erap_allotype",
+            )
+        )
+    ):
+        return "erap_allotype"
     if any(
         tok in combined for tok in ("ifng", "ifn_g", "ifn-g", "cytokine", "tnf", "tgfb", "tgf-b")
     ):
@@ -2011,11 +2041,7 @@ def _classify_contrast_type(
         tok in combined for tok in ("i20s", "c20s", "pa28", "soh2024", "winter_2017")
     ):
         return "proteasome_isoform"
-    if "erap" in processing_pathway.lower() or any(
-        tok in combined for tok in ("stamatakis_2021", "stamatakis_2020", "maben_2021")
-    ):
-        return "erap_allotype"
-    arm_only = f"{perturbation_target} {condition_a}".lower()
+    arm_only = f"{eff_target} {condition_a}".lower()
     if any(
         tok in arm_only
         for tok in ("_mae", "after_mae", "_shla", "_plasma", "cross_pool:", "elution_method")

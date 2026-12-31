@@ -317,12 +317,12 @@ def _opt_float(val: object) -> float | None:
 
 
 def _parse_charge_int8(val: object) -> int | None:
-    """Parse a single precursor charge state into int8 (1..127); multi-charge strings -> None."""
+    """Parse a single precursor charge state into int8 (1..10); multi-charge strings -> None (#1878)."""
     if val is None or val is pd.NA:
         return None
     if isinstance(val, (int, np.integer)) and not isinstance(val, bool):
         iv = int(val)
-        return iv if 1 <= iv <= 127 else None
+        return iv if 1 <= iv <= 10 else None
     s = _clean_str(val)
     if not s or "," in s or ";" in s or "/" in s:
         return None
@@ -331,9 +331,38 @@ def _parse_charge_int8(val: object) -> int | None:
         if math.isnan(f) or math.isinf(f):
             return None
         iv = round(f)
-        return iv if 1 <= iv <= 127 else None
+        return iv if 1 <= iv <= 10 else None
     except ValueError:
         return None
+
+
+def _linearize_ms_quantity(
+    val: float | None,
+    *,
+    quantity_scale: str,
+    quantity_kind: str,
+    measurement_unit: str,
+    value_status: str = "observed",
+) -> float | None:
+    """Back-transform log2/log10 MS intensities onto a linear scale for linear units (#1877).
+
+    Leaves explicit log2 fold-change / log-labeled units untouched and preserves MaxQuant
+    ``zero_reported`` sentinel zeros (0.0) as linear 0.0 rather than 2**0 = 1.0.
+    """
+    if val is None or not math.isfinite(val):
+        return None
+    qk = quantity_kind.strip().lower()
+    mu = measurement_unit.strip().lower()
+    qs = quantity_scale.strip().lower()
+    if qk == "log2_fold_change" or "log2" in mu or "log10" in mu or mu == "fold_change":
+        return val
+    if qs not in {"log2", "log10"}:
+        return val
+    if value_status.strip().lower() == "zero_reported" and val == 0.0:
+        return 0.0
+    if qs == "log2":
+        return float(2.0**val) if val <= 500.0 else None
+    return float(10.0**val) if val <= 150.0 else None
 
 
 def _clamp_int16(val: int | None) -> int | None:
@@ -422,6 +451,7 @@ class _QmsContrastRow(NamedTuple):
     protein_group_id: str = ""
     quantity_kind: str = ""
     stable_key: str = ""
+    perturbation_mode: str = ""
 
 
 class _PaContrastRow(NamedTuple):
@@ -1026,6 +1056,33 @@ def _build_pmid_year_map(
 _TRAINING_SET_OVERLAPS_YAML_PATH = (
     Path(__file__).resolve().parent.parent / "data" / "training_set_overlaps.yaml"
 )
+_PINNED_MS_PHYSICS_SPLITS_YAML_PATH = (
+    Path(__file__).resolve().parent.parent / "data" / "pinned_ms_physics_splits.yaml"
+)
+
+
+@lru_cache(maxsize=1)
+def load_pinned_ms_physics_splits() -> tuple[str, dict[str, dict[str, str]]]:
+    """Load frozen v20 MS-physics study split pins (``rt_im`` / ``rt_only``) (#1879)."""
+    default_seed = "hitlist-v2-release"
+    if not _PINNED_MS_PHYSICS_SPLITS_YAML_PATH.is_file():
+        return default_seed, {"rt_im": {}, "rt_only": {}}
+    doc = load_curation_yaml(_PINNED_MS_PHYSICS_SPLITS_YAML_PATH)
+    if not isinstance(doc, Mapping):
+        return default_seed, {"rt_im": {}, "rt_only": {}}
+    anchor_seed = str(doc.get("seed") or default_seed).strip()
+    out: dict[str, dict[str, str]] = {"rt_im": {}, "rt_only": {}}
+    for stratum in ("rt_im", "rt_only"):
+        raw = doc.get(stratum)
+        if isinstance(raw, Mapping):
+            for study_key, split_val in raw.items():
+                sk = str(study_key).strip()
+                sv = str(split_val).strip()
+                if sk and sv in {"train", "validation", "test"}:
+                    out[stratum][sk] = sv
+    return anchor_seed, out
+
+
 _EXTERNAL_BENCHMARK_PEP_COLS: frozenset[str] = frozenset(
     {"peptide", "peptides", "peptide_sequence", "sequence", "seq", "epitope", "ligand", "pep"}
 )
@@ -2802,6 +2859,7 @@ class SampleRegistry:
         val_cut = (train_f + val_f) / total_f
 
         comp_min_key: dict[int, str] = {}
+        comp_keys: dict[int, set[str]] = defaultdict(set)
         comp_indices: dict[int, list[int]] = defaultdict(list)
         for idx, row in enumerate(self._rows):
             root = find(idx)
@@ -2811,6 +2869,7 @@ class SampleRegistry:
                 if row["pmid"] is not None
                 else (row["study_id"] or row["sample_key"])
             )
+            comp_keys[root].add(ckey)
             prev = comp_min_key.get(root)
             if prev is None or ckey < prev:
                 comp_min_key[root] = ckey
@@ -2840,48 +2899,75 @@ class SampleRegistry:
         want_val = val_f > 0.0
         want_test = test_f > 0.0
         min_needed = 1 + int(want_val) + int(want_test)
+        pin_seed, pinned_by_stratum = load_pinned_ms_physics_splits()
+        use_pins = seed == pin_seed and want_val and want_test
+
+        def _stratum_sort_key(stratum: str, r: int) -> str:
+            return hashlib.sha256(
+                f"{seed}:ms_physics:{stratum}:{comp_min_key[r]}".encode()
+            ).hexdigest()
+
         for stratum_name, stratum_roots in (
             ("rt_im", rt_im_roots),
             ("rt_only", rt_only_roots),
         ):
             if not stratum_roots:
                 continue
-            if len(stratum_roots) < min_needed or not (want_val or want_test):
+            pinned_map = pinned_by_stratum.get(stratum_name, {}) if use_pins else {}
+            pinned_roots: set[int] = set()
+            unpinned_roots: list[int] = []
+            for root in stratum_roots:
+                matched_splits = {pinned_map[ck] for ck in comp_keys[root] if ck in pinned_map}
+                if len(matched_splits) > 1:
+                    raise ValueError(
+                        f"Conflicting pinned MS-physics splits in {stratum_name} component "
+                        f"{sorted(comp_keys[root])[:5]}: {sorted(matched_splits)}"
+                    )
+                if len(matched_splits) == 1:
+                    comp_split[root] = next(iter(matched_splits))
+                    pinned_roots.add(root)
+                else:
+                    unpinned_roots.append(root)
+
+            if pinned_roots:
+                # Honor frozen v20 pins and assign every unpinned/new cohort via pure
+                # order-independent SHA-256 hashing so adding new cohorts can never
+                # shift any existing study across train/validation/test (#1879).
+                for root in unpinned_roots:
+                    comp_split[root] = _assign_hash_split(root)
+            elif len(stratum_roots) < min_needed or not (want_val or want_test):
                 for root in stratum_roots:
                     comp_split[root] = _assign_hash_split(root)
                 continue
-            largest_root = max(
-                stratum_roots,
-                key=lambda r: (
-                    sum(self._sample_mhc_ms_rows.get(i, 1) for i in comp_indices[r]),
-                    comp_min_key[r],
-                ),
-            )
-            comp_split[largest_root] = "train"
-            rest = [r for r in stratum_roots if r != largest_root]
-            rest.sort(
-                key=lambda r: hashlib.sha256(
-                    f"{seed}:ms_physics:{stratum_name}:{comp_min_key[r]}".encode()
-                ).hexdigest()
-            )
-            n_comps = len(stratum_roots)
-            n_val = max(1, round(n_comps * val_f / total_f)) if want_val else 0
-            n_test = max(1, round(n_comps * test_f / total_f)) if want_test else 0
-            if n_val + n_test > len(rest):
-                if want_val and want_test:
-                    n_val = max(1, min(n_val, len(rest) - 1))
-                    n_test = max(1, min(n_test, len(rest) - n_val))
-                elif want_val:
-                    n_val = len(rest)
-                else:
-                    n_test = len(rest)
-            for pos, r in enumerate(rest):
-                if pos < n_val:
-                    comp_split[r] = "validation"
-                elif pos < n_val + n_test:
-                    comp_split[r] = "test"
-                else:
-                    comp_split[r] = "train"
+            else:
+                # Unpinned synthetic / minimal corpus fallback (#1794): anchor largest
+                # cohort to train and hash the rest, promoting lowest-hash cohorts only
+                # when validation or test would otherwise be empty.
+                largest_root = max(
+                    stratum_roots,
+                    key=lambda r: (
+                        sum(self._sample_mhc_ms_rows.get(i, 1) for i in comp_indices[r]),
+                        comp_min_key[r],
+                    ),
+                )
+                comp_split[largest_root] = "train"
+                unpinned_roots = [r for r in stratum_roots if r != largest_root]
+                for root in unpinned_roots:
+                    comp_split[root] = _assign_hash_split(root)
+
+            # Guarantee non-empty validation/test only if missing and unpinned candidates remain.
+            if len(stratum_roots) >= min_needed and unpinned_roots:
+                cand_pool = sorted(unpinned_roots, key=lambda r: _stratum_sort_key(stratum_name, r))
+                if want_val and not any(comp_split[r] == "validation" for r in stratum_roots):
+                    for r in cand_pool:
+                        if comp_split[r] == "train":
+                            comp_split[r] = "validation"
+                            break
+                if want_test and not any(comp_split[r] == "test" for r in stratum_roots):
+                    for r in cand_pool:
+                        if comp_split[r] == "train":
+                            comp_split[r] = "test"
+                            break
 
         valid_profiles_set = (
             frozenset(valid_expression_profiles) if valid_expression_profiles is not None else None
@@ -5309,6 +5395,8 @@ def _stream_quantitative_ms(
             "peptide_modifications",
             "parent_protein_raw",
             "quantity_kind",
+            "quantity_scale",
+            "measurement_unit",
             "measurement_id",
             "source_record_id",
             "value_status",
@@ -5357,6 +5445,8 @@ def _stream_quantitative_ms(
         )
         p1_parents = _df_str_col(p1_df, "parent_protein_raw")
         p1_qkinds = _df_str_col(p1_df, "quantity_kind")
+        p1_qscales = _df_str_col(p1_df, "quantity_scale")
+        p1_units = _df_str_col(p1_df, "measurement_unit")
         p1_mids = _df_str_col(p1_df, "measurement_id")
         p1_srecs = _df_str_col(p1_df, "source_record_id")
         p1_vstats = _df_str_col(p1_df, "value_status", "observed")
@@ -5432,7 +5522,13 @@ def _stream_quantitative_ms(
             is_det = p1_vstats[i].strip().lower() == "observed"
             if is_det:
                 sample_has_detected.add(skey)
-            ival = p1_vals[i]
+            ival = _linearize_ms_quantity(
+                p1_vals[i],
+                quantity_scale=p1_qscales[i],
+                quantity_kind=p1_qkinds[i],
+                measurement_unit=p1_units[i],
+                value_status=p1_vstats[i],
+            )
             neg_int = -ival if ival is not None else float("inf")
             pval = p1_psms[i]
             neg_psm = -pval if pval is not None else 1
@@ -6034,6 +6130,34 @@ def _stream_quantitative_ms(
             raw_elig = eligs[i].strip() or "admitted"
             parent_str = parents_raw[i].strip()
             qkind_str = qkinds[i].strip()
+            qscale_str = qscales[i].strip()
+            unit_str = units[i].strip()
+            emit_val = _linearize_ms_quantity(
+                vals[i],
+                quantity_scale=qscale_str,
+                quantity_kind=qkind_str,
+                measurement_unit=unit_str,
+                value_status=vstats[i],
+            )
+            emit_lod = _linearize_ms_quantity(
+                lod_v,
+                quantity_scale=qscale_str,
+                quantity_kind=qkind_str,
+                measurement_unit=unit_str,
+                value_status="observed",
+            )
+            was_linearized = (
+                qscale_str.lower() in {"log2", "log10"}
+                and qkind_str.lower() != "log2_fold_change"
+                and "log2" not in unit_str.lower()
+                and "log10" not in unit_str.lower()
+                and unit_str.lower() != "fold_change"
+            )
+            emit_unit = (
+                ""
+                if (emit_val is None and emit_lod is None and unit_str.lower() in {"", "unknown"})
+                else unit_str
+            )
             if _is_biognosys_irt_protein(parent_str):
                 elig_val = "technical_standard_irt"
             elif raw_elig == "admitted" and (
@@ -6064,10 +6188,10 @@ def _stream_quantitative_ms(
             b["n_psms"].append(psms[i])
             b["qvalue"].append(qvals[i])
             b["pep"].append(pep_errs[i])
-            b["intensity"].append(vals[i])
-            b["intensity_unit"].append(units[i])
+            b["intensity"].append(emit_val)
+            b["intensity_unit"].append(emit_unit)
             b["is_below_lod"].append(is_blod)
-            b["lod_value"].append(lod_v)
+            b["lod_value"].append(emit_lod)
             b["lod_basis"].append(lod_bases[i])
             b["precursor_charge"].append(charges[i])
             b["retention_time_min"].append(rts[i])
@@ -6107,19 +6231,20 @@ def _stream_quantitative_ms(
                         contrast_group_id=cgs[i],
                         perturbation_target=perts[i],
                         processing_pathway=pways[i],
-                        quantity_scale=qscales[i],
-                        unit=units[i],
+                        quantity_scale=("raw" if was_linearized else qscale_str),
+                        unit=emit_unit,
                         peptide=pep,
                         peptide_proforma=pf_str,
                         mhc_ids=mids,
-                        value=vals[i],
-                        lod_value=lod_v,
+                        value=emit_val,
+                        lod_value=emit_lod,
                         value_status=vstats[i],
                         log2_fc_vs_control=log2_fcs[i],
                         q_value=adj_ps[i],
                         protein_group_id=pg_id,
                         quantity_kind=qkind_str,
                         stable_key=mids_rec[i] or srec_ids[i],
+                        perturbation_mode=pmodes[i],
                     )
                 )
 
@@ -9735,7 +9860,14 @@ def _build_v2_paired_comparisons(
                     unit=r.unit,
                 )
                 pert = r.perturbation_target or r.condition_id
-                ctype = _classify_contrast_type(ds_str, pert, r.condition_id, r.processing_pathway)
+                ctype = _classify_contrast_type(
+                    ds_str,
+                    pert,
+                    r.condition_id,
+                    r.processing_pathway,
+                    perturbation_target_b=rb.perturbation_target,
+                    perturbation_mode=r.perturbation_mode,
+                )
                 cols["comparison_id"].append(next(cid_gen))
                 cols["comparison_type"].append(ctype)
                 cols["sample_id_a"].append(r.sample_id)

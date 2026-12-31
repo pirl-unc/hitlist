@@ -9050,11 +9050,14 @@ def parse_psoriatic_arthritis_2026_pasef(source_dir: str | Path) -> pd.DataFrame
         else pd.Series("", index=df.index, dtype="string")
     )
     parent_prot = prot_id.where(gene.eq(""), prot_id + " (" + gene + ")")
-    charges = (
+    raw_charges = (
         df["Charges"].astype("string").fillna("").str.strip()
         if "Charges" in df.columns
         else pd.Series("", index=df.index, dtype="string")
     )
+    # FragPipe combined_peptides.tsv concatenates multi-charge sets without delimiters
+    # (e.g. "12", "23", "123", "13"); keep only unambiguous single-digit charge states (#1878).
+    charges = raw_charges.where(raw_charges.str.fullmatch(r"[1-9]"), "")
     row_nums = pd.Series(np.arange(1, len(df) + 1), index=df.index).astype("string")
 
     mt_cols = [c for c in df.columns if c.endswith(" Match Type")]
@@ -15123,11 +15126,11 @@ def parse_c1r_2023_dia_purcell(source_dir: str | Path) -> pd.DataFrame:
                         "parent_protein_raw": "",
                         "precursor_charge": "",
                         "quantity_kind": "other",
-                        "quantitative_value": 1.0,
-                        "quantitative_raw": "1",
+                        "quantitative_value": np.nan,
+                        "quantitative_raw": "",
                         "value_status": "observed",
-                        "measurement_unit": "relative_abundance",
-                        "quantity_scale": "relative",
+                        "measurement_unit": "unknown",
+                        "quantity_scale": "unknown",
                         "normalization_method": "",
                         "eligibility_status": np.where(
                             sub_peps.isin(_BIOGNOSYS_IRT_PEPTIDES),
@@ -15229,11 +15232,11 @@ def parse_c1r_2023_dia_purcell(source_dir: str | Path) -> pd.DataFrame:
                             "parent_protein_raw": "",
                             "precursor_charge": "",
                             "quantity_kind": "other",
-                            "quantitative_value": 1.0,
-                            "quantitative_raw": "1",
+                            "quantitative_value": np.nan,
+                            "quantitative_raw": "",
                             "value_status": "observed",
-                            "measurement_unit": "relative_abundance",
-                            "quantity_scale": "relative",
+                            "measurement_unit": "unknown",
+                            "quantity_scale": "unknown",
                             "normalization_method": "",
                             "eligibility_status": np.where(
                                 sub_peps.isin(_BIOGNOSYS_IRT_PEPTIDES),
@@ -17454,10 +17457,14 @@ def parse_temponeras_2023_a375_erap1_dia(source_dir: str | Path) -> pd.DataFrame
         idx = raw.index[obs]
         n_obs = len(idx)
         sub_pep = peps.loc[idx].reset_index(drop=True)
-        sub_qty = qty.loc[idx].reset_index(drop=True)
         is_irt = sub_pep.isin(_BIOGNOSYS_IRT_PEPTIDES)
         row_nums = pd.Series(np.arange(1, n_obs + 1), dtype="string")
         brep, trep = [*run_tok.split("_", 1), "1"][:2]
+        # Quarantine European-locale Excel-corrupted intensities to presence-only (#1875):
+        # PRIDE PXD039584 Search_Results.txt has decimal points stripped across numeric cells
+        # (values up to 7.99e16 with >10,000x technical-replicate jumps). Presence/absence
+        # (>0 vs 0/NaN) remains valid, while intensity values and paired contrasts are withheld.
+        del ctrl_id
         parts.append(
             pd.DataFrame(
                 {
@@ -17472,8 +17479,8 @@ def parse_temponeras_2023_a375_erap1_dia(source_dir: str | Path) -> pd.DataFrame
                     "sample_id": f"temponeras2023:a375:{arm_slug}:{run_tok}",
                     "sample_label": f"A-375 {nice} directDIA {run_tok}",
                     "condition_id": cid,
-                    "control_condition_id": ctrl_id,
-                    "contrast_group_id": "temponeras2023_a375_erap1_directdia",
+                    "control_condition_id": "",
+                    "contrast_group_id": "",
                     "biological_replicate": f"b{brep}",
                     "technical_replicate": f"t{trep}",
                     "run_id": f"{run_tok}.raw",
@@ -17487,20 +17494,24 @@ def parse_temponeras_2023_a375_erap1_dia(source_dir: str | Path) -> pd.DataFrame
                     "mhc_construct": "native_endogenous",
                     "measured_pool": "hla_class_i_elution",
                     "extraction_method": "whole_cell_ip",
-                    "quantification_method": "Spectronaut16_directDIA_PEP_MS2Quantity",
+                    "quantification_method": "Spectronaut16_directDIA_presence_only_locale_corrupted",
                     "peptide": sub_pep,
                     "peptide_modifications_raw": "",
                     "parent_protein_raw": "",
                     "precursor_charge": "",
-                    "quantity_kind": "intensity",
-                    "quantitative_value": sub_qty,
-                    "quantitative_raw": sub_qty.map(lambda v: f"{v:.6g}").astype("string"),
+                    "quantity_kind": "other",
+                    "quantitative_value": np.nan,
+                    "quantitative_raw": "",
                     "value_status": "observed",
-                    "measurement_unit": "arbitrary_intensity",
-                    "quantity_scale": "raw",
+                    "measurement_unit": "unknown",
+                    "quantity_scale": "unknown",
                     "normalization_method": "",
                     "eligibility_status": np.where(is_irt, "technical_standard_irt", "admitted"),
-                    "source_conflict_note": "",
+                    "source_conflict_note": (
+                        "Intensities quarantined to presence-only (#1875): PRIDE PXD039584 "
+                        "Search_Results.txt exhibits European-locale Excel decimal-point stripping "
+                        "(values up to 7.99e16 with >10,000x technical-replicate jumps)."
+                    ),
                     "instrument": "Q Exactive HF-X",
                     "fragmentation": "HCD",
                     "acquisition_mode": "DIA",
@@ -17518,7 +17529,7 @@ def parse_temponeras_2023_a375_erap1_dia(source_dir: str | Path) -> pd.DataFrame
                     "quantification_level": "peptide",
                     "is_imputed": pd.Series(False, index=range(n_obs), dtype="boolean"),
                     "is_match_between_runs": pd.Series(False, index=range(n_obs), dtype="boolean"),
-                    "quant_metric": "dia_precursor_quantity",
+                    "quant_metric": "unknown",
                     "quant_evidence_type": "dia_library_match",
                 }
             )
@@ -17911,6 +17922,11 @@ def parse_modc_2026_hladr_dia(source_dir: str | Path) -> pd.DataFrame:
         if "Q.Value" in raw.columns
         else pd.Series(np.nan, index=raw.index, dtype="float64")
     )
+    # Guard Q.Value against European-locale Excel decimal-point stripping (values > 1.0 -> NaN)
+    # BEFORE applying the 1% DIA-NN Q.Value cutoff so valid 1%-FDR rows with corrupted decimal
+    # formatting are not silently dropped (#1875). Uncorrupted high q-values in (0.01, 1.0]
+    # are still rejected.
+    qval = qval.where((qval >= 0.0) & (qval <= 1.0), np.nan)
     pep = (
         raw["Stripped.Sequence"]
         .astype("string")
@@ -17919,10 +17935,9 @@ def parse_modc_2026_hladr_dia(source_dir: str | Path) -> pd.DataFrame:
         .str.upper()
         .str.replace(_NON_AA_RE, "", regex=True)
     )
-    # Enforce 1% DIA-NN precursor Q.Value cutoff and positive quantity.
+    # Enforce 1% DIA-NN precursor Q.Value cutoff and positive quantity mask.
     keep = pep.str.len().ge(5) & qty.notna() & qty.gt(0.0) & (qval.isna() | qval.le(0.01))
     raw = raw.loc[keep].reset_index(drop=True)
-    qty = qty.loc[keep].reset_index(drop=True)
     qval = qval.loc[keep].reset_index(drop=True)
     pep = pep.loc[keep].reset_index(drop=True)
     if raw.empty:
@@ -17940,8 +17955,11 @@ def parse_modc_2026_hladr_dia(source_dir: str | Path) -> pd.DataFrame:
         else:
             donor, is_pulsed, trep = r_tok, False, "r03"
         cid = f"modc2026_{donor.lower()}_{'pulsed' if is_pulsed else 'control'}"
-        ctrl_id = f"modc2026_{donor.lower()}_control" if is_pulsed else ""
-        cg_id = f"modc2026_{donor.lower()}_skbr3_pulsing"
+        # Quarantine European-locale Excel-corrupted intensities to presence-only (#1875):
+        # withhold control_condition_id / contrast_group_id so corrupted Precursor.Quantity
+        # values cannot generate bogus ±19 log2FC paired contrasts.
+        ctrl_id = ""
+        cg_id = ""
         lbl = (
             f"MoDC {donor} {'SK-BR-3 lysate pulsed' if is_pulsed else 'control'} HLA-DR DIA {trep}"
         )
@@ -18029,20 +18047,25 @@ def parse_modc_2026_hladr_dia(source_dir: str | Path) -> pd.DataFrame:
             "mhc_construct": "native_endogenous",
             "measured_pool": "hla_class_ii_elution",
             "extraction_method": "whole_cell_ip",
-            "quantification_method": "FragPipe22_DIANN_HLA_DR_DIA_precursor_quantity",
+            "quantification_method": "FragPipe22_DIANN_HLA_DR_DIA_presence_only_locale_corrupted",
             "peptide": pep,
             "peptide_modifications_raw": mod_raw,
             "parent_protein_raw": parent,
             "precursor_charge": chg,
-            "quantity_kind": "intensity",
-            "quantitative_value": qty,
-            "quantitative_raw": qty.map(lambda v: f"{v:.6g}").astype("string"),
+            "quantity_kind": "other",
+            "quantitative_value": np.nan,
+            "quantitative_raw": "",
             "value_status": "observed",
-            "measurement_unit": "arbitrary_intensity",
-            "quantity_scale": "raw",
+            "measurement_unit": "unknown",
+            "quantity_scale": "unknown",
             "normalization_method": "",
             "eligibility_status": np.where(is_irt, "technical_standard_irt", "admitted"),
-            "source_conflict_note": "",
+            "source_conflict_note": (
+                "Intensities quarantined to presence-only (#1875): PRIDE PXD081004 "
+                "report_original_all.xlsx exhibits European-locale Excel decimal-point stripping "
+                "across Precursor.Quantity, Q.Value, and RT; corrupted Q.Value/PEP/RT values are "
+                "masked to NaN while valid 1% FDR detections are retained."
+            ),
             "instrument": "Orbitrap Eclipse",
             "fragmentation": "HCD",
             "acquisition_mode": "DIA",
@@ -18062,7 +18085,7 @@ def parse_modc_2026_hladr_dia(source_dir: str | Path) -> pd.DataFrame:
             "identification_qvalue": qval,
             "identification_pep": pep_err,
             "retention_time_min": rt_min,
-            "quant_metric": "dia_precursor_quantity",
+            "quant_metric": "unknown",
             "quant_evidence_type": "dia_library_match",
         }
     )

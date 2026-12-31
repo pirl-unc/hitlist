@@ -1,0 +1,39 @@
+# Frozen MS-physics study split assignments anchored at Hitlist release v20 (#1879).
+#
+# Prior to v2.252.0, SampleRegistry.finalize() assigned rt_im and rt_only cohorts using
+# rank-based slicing across the sorted list of cohorts in each stratum. Adding a single
+# new RT+IM cohort (venafra_2026_bv173_diapasef in v21) shifted existing studies across
+# train / validation / test boundaries (moving phulphagar_2023_timstof_pasef from test to
+# train and willems_2025_diapasef_hela from validation to test).
+#
+# All v20 MS-physics studies are pinned below so their splits remain immutable across
+# future releases, while any newly added study in rt_im or rt_only is assigned via
+# order-independent SHA-256 hashing of its study key.
+
+version: 1
+anchor_release: v20
+seed: hitlist-v2-release
+rt_im:
+  pmid:37142057: test        # phulphagar_2023_timstof_pasef (54 samples)
+  pmid:41166551: validation  # willems_2025_diapasef_hela (8 samples)
+  pmid:37978195: train       # hofer_2023_tofims_pasef (36 samples)
+  pmid:38043703: train       # wahle_2023_imbas_diapasef (125 samples)
+  pmid:38480730: train       # gomez_zepeda_2024_pasef (978 samples)
+  pmid:42155729: train       # impens_2026_micro_ip_timstof (95 samples)
+rt_only:
+  pmid:36185575: test        # de_beijer_2022_hbv_hepatocytes (72 samples)
+  pmid:43223375: test        # dc24_2026_zenoswath_thermostability + mrmhr (93 samples)
+  pmid:39827205: validation  # pxd051490_slp_dia_dda (65 samples)
+  pmid:40639727: validation  # panc1_2025_zenoswath_brp (18 samples)
+  pmid:24616531: train       # mommen_2014_gr_ethcd (23 samples)
+  pmid:31844290: train       # sarkizova_2020_monoallelic (354 samples)
+  pmid:33298915: train       # jappe_2020_c1r_thermostability_dia (90 samples)
+  pmid:37301199: train       # strazar_2023_monoallelic_hla2 (234 samples)
+  pmid:40189142: train       # a375_2025_erap1_ko_inh (36 samples)
+  pmid:40812732: train       # uorf_2025_faims_dia (28 samples)
+  pmid:40830406: train       # torres_fernandez_2026_h1048_faims_dia (142 samples)
+  pmid:40866359: train       # excedion_2025_ethcd_hcd (36 samples)
+  pmid:40887106: train       # astral_2025_melanoma_shla_dia (62 samples)
+  pmid:41893728: train       # astral_2026_a375_ndia_dda (12 samples)
+  pmid:42711693: train       # zenotof_2026_excid_phospho (12 samples)
+  pmid:42901311: train       # dmso_2026_supercharging_hla (10 samples)
