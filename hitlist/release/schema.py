@@ -2086,6 +2086,7 @@ def verify_release_dir(
             root / "samples.parquet",
             columns=[
                 "sample_id",
+                "dataset_id",
                 "mhc_ids",
                 "mhc_class",
                 "split",
@@ -2362,8 +2363,11 @@ def verify_release_dir(
                 "obs_id_b",
                 "peptide",
                 "protein_group_id",
+                "delta_value",
+                "delta_unit",
             ],
         )
+        _check_ms_fact_sanity(root, samples_tbl)
         _check_observation_links(root, paired_tbl, obs_id_chunks, owner_chunks)
         if paired_tbl.num_rows > 0:
             missing_analyte = pc.and_(
@@ -2374,6 +2378,20 @@ def verify_release_dir(
                 raise ValueError(
                     "paired_comparisons.parquet: blank-peptide comparison missing protein_group_id (#1853)"
                 )
+            is_lfc_unit = pc.is_in(
+                paired_tbl.column("delta_unit"),
+                value_set=pa.array(["log2_fold_change", "median_centered_log2_delta"]),
+            )
+            dv = paired_tbl.column("delta_value")
+            lfc_valid = pc.and_(is_lfc_unit, pc.and_(pc.is_valid(dv), pc.is_finite(dv)))
+            if bool(pc.any(lfc_valid).as_py()):
+                lfc_abs = pc.abs(pc.filter(dv, lfc_valid))
+                max_abs_lfc = float(pc.max(lfc_abs).as_py() or 0.0)
+                if max_abs_lfc > 30.0:
+                    raise ValueError(
+                        "paired_comparisons.parquet: implausible log2 fold-change magnitude "
+                        f"|delta_value|={max_abs_lfc:.2f} (> 30.0; possible locale decimal corruption, #1875)"
+                    )
         cids = np.sort(paired_tbl.column("comparison_id").to_numpy(zero_copy_only=False))
         if len(cids) > 1 and bool(np.any(cids[1:] == cids[:-1])):
             raise ValueError("paired_comparisons.parquet: duplicate comparison_id primary keys")
@@ -2409,4 +2427,157 @@ def verify_release_dir(
         "row_counts": row_counts,
         "verified_hashes": check_hashes,
         "verified_foreign_keys": check_foreign_keys,
+    }
+
+
+def _check_ms_fact_sanity(root: Path, samples_tbl: pa.Table) -> None:
+    """Streaming MS charge, intensity scale, and zero-variance sanity checks (#1875, #1876, #1878)."""
+    sid_to_ds = dict(
+        zip(
+            samples_tbl.column("sample_id").to_pylist(),
+            samples_tbl.column("dataset_id").to_pylist(),
+            strict=True,
+        )
+    )
+    linear_units = {
+        "arbitrary_intensity",
+        "peak_area",
+        "tmt_reporter_intensity",
+        "copies_per_cell",
+        "fmol",
+        "relative_abundance",
+    }
+    cols = [
+        "sample_id",
+        "precursor_charge",
+        "intensity",
+        "intensity_unit",
+        "quantity_kind",
+        "eligibility_status",
+    ]
+    for fact_name in ("mhc_ms_peptides.parquet", "bulk_ms_peptides.parquet"):
+        pf = pq.ParquetFile(root / fact_name)
+        if pf.metadata.num_rows == 0:
+            continue
+        # Track (count, min_val, max_val) per (dataset_id, intensity_unit) on admitted mhc_ms rows.
+        ds_unit_stats: dict[tuple[str, str], list[float]] = {}
+        for batch in pf.iter_batches(batch_size=250_000, columns=cols):
+            chg = pc.drop_null(batch.column("precursor_charge"))
+            if len(chg) > 0:
+                bad_chg = pc.or_(pc.less(chg, 1), pc.greater(chg, 10))
+                if bool(pc.any(bad_chg).as_py()):
+                    bad_vals = sorted(set(pc.filter(chg, bad_chg).to_pylist()))[:5]
+                    raise ValueError(
+                        f"{fact_name}.precursor_charge contains out-of-range charge state(s) "
+                        f"outside [1, 10]: {bad_vals} (#1878)"
+                    )
+
+            bdf = batch.to_pandas()
+            iv = bdf["intensity"].to_numpy(dtype=np.float64, copy=False)
+            iu = bdf["intensity_unit"].astype(str)
+            qk = bdf["quantity_kind"].astype(str)
+            is_lin = (
+                np.isfinite(iv)
+                & (qk != "log2_fold_change")
+                & (~iu.isin(["log2_fold_change", "log2_intensity"]))
+            )
+            if not bool(np.any(is_lin)):
+                continue
+            lin_df = bdf.loc[is_lin]
+            lin_iv = lin_df["intensity"].to_numpy(dtype=np.float64, copy=False)
+            lin_iu = lin_df["intensity_unit"].astype(str)
+            lin_el = lin_df["eligibility_status"].astype(str)
+
+            # Reject negative intensities on strictly non-negative linear MS units.
+            nonneg_mask = lin_iu.isin(linear_units).to_numpy(dtype=bool)
+            if bool(np.any(nonneg_mask)) and bool(np.any(lin_iv[nonneg_mask] < 0.0)):
+                min_v = float(np.min(lin_iv[nonneg_mask]))
+                raise ValueError(
+                    f"{fact_name}.intensity contains negative value ({min_v:.4g}) on a linear unit"
+                )
+
+            # Reject implausible intensity explosions (> 1e14) on admitted rows (#1875).
+            adm_mask = (lin_el == "admitted").to_numpy(dtype=bool)
+            if bool(np.any(adm_mask)):
+                max_v = float(np.max(lin_iv[adm_mask]))
+                if max_v > 1e14:
+                    bad_pos = int(np.flatnonzero(adm_mask & (lin_iv > 1e14))[0])
+                    bad_ds = sid_to_ds.get(int(lin_df["sample_id"].iat[bad_pos]), "unknown")
+                    raise ValueError(
+                        f"{fact_name}.intensity contains implausible admitted value {max_v:.4g} "
+                        f"(> 1e14) in dataset {bad_ds!r} (possible locale decimal corruption, #1875)"
+                    )
+
+            if fact_name == "mhc_ms_peptides.parquet" and bool(np.any(adm_mask)):
+                adm_df = lin_df.loc[adm_mask].copy()
+                adm_df = adm_df[~adm_df["intensity_unit"].astype(str).isin(["", "binary"])]
+                if not adm_df.empty:
+                    adm_df["_ds"] = adm_df["sample_id"].map(sid_to_ds).fillna("unknown")
+                    grp = adm_df.groupby(["_ds", "intensity_unit"], sort=False)["intensity"].agg(
+                        ["size", "min", "max"]
+                    )
+                    for (ds_name, unit_name), row in grp.iterrows():
+                        key = (str(ds_name), str(unit_name))
+                        cur = ds_unit_stats.get(key)
+                        c_n = float(row["size"])
+                        c_lo = float(row["min"])
+                        c_hi = float(row["max"])
+                        if cur is None:
+                            ds_unit_stats[key] = [c_n, c_lo, c_hi]
+                        else:
+                            cur[0] += c_n
+                            if c_lo < cur[1]:
+                                cur[1] = c_lo
+                            if c_hi > cur[2]:
+                                cur[2] = c_hi
+
+        if fact_name == "mhc_ms_peptides.parquet":
+            for (ds_name, unit_name), (cnt, lo_v, hi_v) in sorted(ds_unit_stats.items()):
+                if cnt >= 50 and lo_v == hi_v:
+                    raise ValueError(
+                        f"{fact_name}: dataset {ds_name!r} has {int(cnt)} constant zero-variance "
+                        f"intensity rows (value={lo_v:.6g}, unit={unit_name!r}); presence-only "
+                        "tables must emit NULL intensity (#1876)"
+                    )
+
+
+def check_release_split_immutability(
+    previous_release_dir: Path | str,
+    new_release_dir: Path | str,
+) -> dict[str, Any]:
+    """Verify that no existing sample changed train/validation/test split across releases (#1879).
+
+    Compares ``samples.parquet`` across ``previous_release_dir`` and ``new_release_dir``
+    on ``sample_key`` and raises ``ValueError`` if any shared sample drifted between splits.
+    """
+    prev_root = Path(previous_release_dir)
+    new_root = Path(new_release_dir)
+    cols = ["sample_key", "study_id", "dataset_id", "pmid", "split"]
+    prev_df = pq.read_table(prev_root / "samples.parquet", columns=cols).to_pandas()
+    new_df = pq.read_table(new_root / "samples.parquet", columns=cols).to_pandas()
+    merged = prev_df.merge(new_df, on="sample_key", suffixes=("_prev", "_new"))
+    drifted = merged[merged["split_prev"] != merged["split_new"]]
+    if not drifted.empty:
+        summary_rows = (
+            drifted.groupby(
+                ["study_id_prev", "dataset_id_prev", "split_prev", "split_new"], dropna=False
+            )
+            .size()
+            .reset_index(name="n_samples")
+            .sort_values("n_samples", ascending=False)
+        )
+        details = "; ".join(
+            f"{r['study_id_prev']}/{r['dataset_id_prev']}: "
+            f"{r['split_prev']}->{r['split_new']} ({int(r['n_samples'])} samples)"
+            for _, r in summary_rows.head(10).iterrows()
+        )
+        raise ValueError(
+            f"Split immutability violation between {prev_root.name} and {new_root.name}: "
+            f"{len(drifted)}/{len(merged)} common sample(s) moved splits ({details}) (#1879)"
+        )
+    return {
+        "previous_release_dir": str(prev_root),
+        "new_release_dir": str(new_root),
+        "n_common_samples": len(merged),
+        "n_drifted_samples": 0,
     }

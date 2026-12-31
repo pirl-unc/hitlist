@@ -172,7 +172,10 @@ def test_parse_phase2c_dia_cohorts_fixtures(tmp_path: Path) -> None:
     assert len(df_tmp) == 2
     ko = df_tmp.loc[df_tmp["condition_id"] == "temponeras2023_a375_erap1_ko"].iloc[0]
     assert ko["absent_machinery"] == "ERAP1"
-    assert ko["control_condition_id"] == "temponeras2023_a375_wt"
+    # Locale-corrupted intensities are quarantined to presence-only (#1875).
+    assert pd.isna(ko["quantitative_value"])
+    assert ko["control_condition_id"] == ""
+    assert ko["measurement_unit"] == "unknown"
 
     # 5. Croce 2025 Jurkat ± HLA-A*02:01 DIA
     d_cr = tmp_path / "croce"
@@ -234,34 +237,50 @@ def test_parse_phase2c_dia_cohorts_fixtures(tmp_path: Path) -> None:
     assert a10["control_condition_id"] == "stratikos2025_a375_erap1_allotype2"
     assert a10["cell_line_name"] == "A-375"
 
-    # 7. MoDC 2026 HLA-DR Class II DIA (including corrupted Excel RT guard & Q.Value filter)
+    # 7. MoDC 2026 HLA-DR Class II DIA (Excel locale-corrupted RT/Q.Value/quantity guard, #1875)
     d_dc = tmp_path / "modc"
     d_dc.mkdir()
     pd.DataFrame(
         {
-            "Run": ["DC2303C_R03", "DC2303P_R03", "DC2303P_R03"],
-            "Protein.Ids": ["P28482", "P28482", "P28482"],
-            "Genes": ["MAPK1", "MAPK1", "MAPK1"],
+            "Run": ["DC2303C_R03", "DC2303P_R03", "DC2303P_R03", "DC2303P_R03"],
+            "Protein.Ids": ["P28482", "P28482", "P28482", "P28482"],
+            "Genes": ["MAPK1", "MAPK1", "MAPK1", "MAPK1"],
             "Modified.Sequence": [
                 "AAAAAAGAGPEMVRGQVF",
                 "(UniMod:1)AAAAAAGAGPEMVRGQVF",
+                "CORRUPTEDQVALPEP",
                 "HIGHQVALPEPTIDE",
             ],
-            "Stripped.Sequence": ["AAAAAAGAGPEMVRGQVF", "AAAAAAGAGPEMVRGQVF", "HIGHQVALPEPTIDE"],
-            "Precursor.Charge": [2, 2, 2],
-            "Precursor.Quantity": [615000.0, 912000.0, 5000.0],
-            "Q.Value": [0.004, 0.005, 0.05],
-            "PEP": [0.01, 0.02, 0.2],
-            "RT": [5972093964.0, 42.5, 30.0],
+            "Stripped.Sequence": [
+                "AAAAAAGAGPEMVRGQVF",
+                "AAAAAAGAGPEMVRGQVF",
+                "CORRUPTEDQVALPEP",
+                "HIGHQVALPEPTIDE",
+            ],
+            "Precursor.Charge": [2, 2, 2, 2],
+            "Precursor.Quantity": [615000.0, 912000.0, 880000000.0, 5000.0],
+            "Q.Value": [0.004, 0.005, 4572193.0, 0.05],
+            "PEP": [0.01, 0.02, 0.005, 0.2],
+            "RT": [5972093964.0, 42.5, 45.0, 30.0],
         }
     ).to_excel(d_dc / "report_original_all.xlsx", index=False)
     df_dc = ingest_quantitative_ms_dataset("modc_2026_hladr_dia", d_dc)
     validate_quantitative_ms_frame(df_dc)
-    assert len(df_dc) == 2  # Q.Value=0.05 dropped
+    assert (
+        len(df_dc) == 3
+    )  # Valid Q.Value=0.05 dropped; Excel-corrupted Q.Value>1.0 recovered (#1875)
     ctrl_dc = df_dc.loc[df_dc["condition_id"] == "modc2026_dc2303_control"].iloc[0]
-    puls_dc = df_dc.loc[df_dc["condition_id"] == "modc2026_dc2303_pulsed"].iloc[0]
+    puls_dc = df_dc.loc[
+        (df_dc["condition_id"] == "modc2026_dc2303_pulsed")
+        & (df_dc["peptide"] == "AAAAAAGAGPEMVRGQVF")
+    ].iloc[0]
+    corrupt_q = df_dc.loc[df_dc["peptide"] == "CORRUPTEDQVALPEP"].iloc[0]
     assert pd.isna(ctrl_dc["retention_time_min"])  # Corrupted 5.97e9 RT masked to NaN
     assert puls_dc["retention_time_min"] == pytest.approx(42.5)
+    assert pd.isna(corrupt_q["identification_qvalue"])  # Corrupted Q.Value > 1.0 masked to NaN
     assert puls_dc["mhc_class"] == "II"
     assert puls_dc["ip_antibody"] == "L243"
-    assert puls_dc["control_condition_id"] == "modc2026_dc2303_control"
+    assert pd.isna(
+        puls_dc["quantitative_value"]
+    )  # Corrupted Precursor.Quantity quarantined (#1875)
+    assert puls_dc["control_condition_id"] == ""
