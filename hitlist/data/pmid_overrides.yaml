@@ -16221,10 +16221,11 @@
         mhc_class: "II"
         ip_antibody: "LB3.1 (HLA-DR) + SPV-L3 (HLA-DQ) + B721 (HLA-DP)"
         # C1R is EBV-transformed and expresses endogenous class II from
-        # the parental B-LCL background. The exact class-II type matches
-        # the C1R parental clone profiled by Hensen 2021 (PMID 34006841):
-        # HLA-DRB1*12, HLA-DPB1*04:01/04:02, HLA-DQB1*03:01 (DQ7).
-        mhc: "HLA-DRB1*12:01 HLA-DPB1*04:01 HLA-DPB1*04:02 HLA-DQB1*03:01"
+        # the parental B-LCL background (IPD-IMGT/HLA IHW09208 / CVCL_3714;
+        # Ramarathinam 2021 PMID 34357683, Koutsakos 2019 PMID 30778243,
+        # Hensen 2021 PMID 34006841): DRB1*12:01, DRB3*02:02,
+        # DQA1*05:05/DQB1*03:01, DPA1*02:01/DPB1*04:01, DPA1*02:01/DPB1*04:02 (#1867).
+        mhc: "HLA-DRB1*12:01 HLA-DRB3*02:02 HLA-DQA1*05:05/DQB1*03:01 HLA-DPA1*02:01/DPB1*04:01 HLA-DPA1*02:01/DPB1*04:02"
 
   - pmid: 34006841
     study_label: "Hensen / Habel 2021 — HLA-A*24:02 in Indigenous populations"
@@ -16269,9 +16270,10 @@
         condition_control: "untreated"
         condition_mhc_context: "endogenous_mhc"
         mhc_class: "II"
-        # Per Methods: "HLA-DR12, -DPB1*04:01, 04:02 and -DQ7" (DQ7
-        # corresponds to HLA-DQB1*03:01).
-        mhc: "HLA-DRB1*12:01 HLA-DPB1*04:01 HLA-DPB1*04:02 HLA-DQB1*03:01"
+        # Per Methods & IPD-IMGT/HLA IHW09208 / CVCL_3714: endogenous C1R
+        # HLA-II is DRB1*12:01, DRB3*02:02, DQA1*05:05/DQB1*03:01 (DQ7),
+        # DPA1*02:01/DPB1*04:01, DPA1*02:01/DPB1*04:02 (#1867).
+        mhc: "HLA-DRB1*12:01 HLA-DRB3*02:02 HLA-DQA1*05:05/DQB1*03:01 HLA-DPA1*02:01/DPB1*04:01 HLA-DPA1*02:01/DPB1*04:02"
 
   # ── #33b / #35: top uncurated human immunopeptidome PMIDs ──────────────────
   # Batch 1 — rigorously paper-verified mono-allelic cell-line / soluble-HLA
