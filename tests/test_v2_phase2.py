@@ -7762,7 +7762,7 @@ def test_processing_assays_row_level_preparation_priority_1840(
         s_unk = samps.loc[int(r_unk["sample_id"])]
         assert s_unk["assay_preparation"] == "unknown"
         assert s_unk["processing_pathway"] == "unknown"
-        assert s_unk["delivery_mode"] == ""
+        assert s_unk["delivery_mode"] == "unknown"
 
 
 @pytest.mark.parametrize("reverse_rows", [False, True])

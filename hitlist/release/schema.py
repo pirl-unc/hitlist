@@ -45,6 +45,7 @@ import pyarrow as pa
 import pyarrow.compute as _pa_compute
 import pyarrow.parquet as pq
 
+from ..species_contexts import EFFECTOR_RECEPTOR_FAMILY_VALUES
 from .ms_ontology import (
     DDA_ACQUISITION_SCHEMES as DDA_ACQUISITION_SCHEMES,
 )
@@ -262,7 +263,7 @@ ASSAY_PREPARATION_VALUES: frozenset[str] = frozenset(
     {"cellular", "purified", "cell_free", "lysate", "yeast_display", "phage_display", "unknown", ""}
 )
 
-#: Antigen/pMHC delivery format to the effector or MHC assay (#1786).
+#: Antigen/pMHC delivery format to the effector or MHC assay (#1786, #1883).
 DELIVERY_MODE_VALUES: frozenset[str] = frozenset(
     {
         "endogenous",
@@ -273,9 +274,28 @@ DELIVERY_MODE_VALUES: frozenset[str] = frozenset(
         "single_chain_trimer",
         "synthetic_peptide_library",
         "other",
+        "unknown",
         "",
     }
 )
+
+#: Canonical ``samples.specimen_context`` tags (#1883).
+SPECIMEN_CONTEXT_VALUES: frozenset[str] = frozenset(
+    {
+        "cancer",
+        "adjacent_to_tumor",
+        "healthy_tissue",
+        "healthy_thymus",
+        "healthy_reproductive",
+        "cell_line",
+        "ebv_lcl",
+        "ex_vivo",
+        "activated_apc",
+    }
+)
+
+#: Canonical ``receptor_assays.receptor_family`` vocabulary (#1128, #1883).
+RECEPTOR_FAMILY_VALUES: frozenset[str] = frozenset((*EFFECTOR_RECEPTOR_FAMILY_VALUES, "tcr", "nk"))
 
 #: Strict MHC coreceptor vocabulary (never primary NK receptors like KIR or NKG2/CD94, #1786).
 CORECEPTOR_VALUES: frozenset[str] = frozenset({"CD8", "CD4", ""})
@@ -2178,6 +2198,7 @@ def verify_release_dir(
                 "fdr_tier",
                 "fdr_level",
                 "processing_pathway",
+                "specimen_context",
                 "assay_preparation",
                 "assay_mechanism",
                 "assay_detector",
@@ -2208,6 +2229,15 @@ def verify_release_dir(
                     f"samples.{col_name} contains invalid value(s): {sorted(bad_vals)[:5]}"
                 )
         validate_samples_ms_protocol(samples_tbl)
+        bad_spec_ctx = (
+            set(pc.unique(pc.list_flatten(samples_tbl.column("specimen_context"))).to_pylist())
+            - SPECIMEN_CONTEXT_VALUES
+        )
+        if bad_spec_ctx:
+            raise ValueError(
+                f"samples.specimen_context contains invalid value(s): {sorted(bad_spec_ctx)[:5]} "
+                f"(#1883)"
+            )
         _check_expression_profiles(root, samples_tbl, manifest=manifest)
         sample_ids = np.sort(samples_tbl.column("sample_id").to_numpy(zero_copy_only=False))
         if len(sample_ids) > 1 and bool(np.any(sample_ids[1:] == sample_ids[:-1])):
@@ -2233,6 +2263,8 @@ def verify_release_dir(
         owner_chunks: list[np.ndarray] = []
         for fact_name in OBSERVATION_FACT_TABLES:
             cols = ["obs_id", "sample_id", "mhc_ids"]
+            if fact_name in {"mhc_ms_peptides.parquet", "pmhc_assays.parquet"}:
+                cols.append("peptide")
             if fact_name in {"mhc_ms_peptides.parquet", "bulk_ms_peptides.parquet"}:
                 cols.append("detected")
             if fact_name == "pmhc_assays.parquet":
@@ -2254,6 +2286,7 @@ def verify_release_dir(
             if fact_name == "receptor_assays.parquet":
                 cols.extend(
                     [
+                        "receptor_family",
                         "coreceptor",
                         "antigen_origin",
                         "tcr_sequence_provenance",
@@ -2269,6 +2302,16 @@ def verify_release_dir(
                 tbl.column("sample_id"), sample_ids, label=f"{fact_name}.sample_id"
             )
             _check_fk_list_int_column(tbl.column("mhc_ids"), mhc_ids, label=f"{fact_name}.mhc_ids")
+            if fact_name in {"mhc_ms_peptides.parquet", "pmhc_assays.parquet"} and tbl.num_rows > 0:
+                bad_pep_mask = pc.match_substring_regex(tbl.column("peptide"), r"[\s+:]")
+                if bool(pc.any(bad_pep_mask).as_py()):
+                    bad_samples = pc.unique(
+                        pc.filter(tbl.column("peptide"), bad_pep_mask)
+                    ).to_pylist()[:5]
+                    raise ValueError(
+                        f"{fact_name}.peptide contains unstripped PTM suffix or non-peptide "
+                        f"token(s) ({bad_samples}) (#1883)"
+                    )
             if (
                 fact_name in {"mhc_ms_peptides.parquet", "bulk_ms_peptides.parquet"}
                 and tbl.num_rows > 0
@@ -2305,6 +2348,7 @@ def verify_release_dir(
                 )
             if fact_name == "receptor_assays.parquet" and tbl.num_rows > 0:
                 for col_name, allowed in (
+                    ("receptor_family", RECEPTOR_FAMILY_VALUES),
                     ("coreceptor", CORECEPTOR_VALUES),
                     ("antigen_origin", ANTIGEN_ORIGIN_VALUES),
                     ("tcr_sequence_provenance", TCR_SEQUENCE_PROVENANCE_VALUES),
