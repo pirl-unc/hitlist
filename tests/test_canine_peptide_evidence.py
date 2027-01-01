@@ -18,10 +18,10 @@ from hitlist.canine_peptide_evidence import open_canine_peptide_evidence
 from hitlist.provenance import file_digest
 
 FIXTURE = Path(__file__).parent / "data/canine_peptide_evidence"
+pytestmark = pytest.mark.xdist_group("canine_peptide_evidence")
 
 
-@pytest.fixture
-def upstream(tmp_path, monkeypatch):
+def _install_registry(tmp_path):
     manifest = json.loads((FIXTURE / "manifest.json").read_text())
     digest = json.loads((FIXTURE / "expected.json").read_text())["artifact"]
     compressed = FIXTURE / "dataset.sqlite.gz"
@@ -50,6 +50,23 @@ def upstream(tmp_path, monkeypatch):
     }
     registry = DatasetRegistry(definitions, cache_root=tmp_path / "cache")
     registry.download(name, release, source_paths={"dataset.sqlite": compressed})
+    return registry, manifest, download
+
+
+@pytest.fixture(scope="module")
+def published_registry(tmp_path_factory):
+    """Unpack the immutable SQLite input once. Each test still creates its own output."""
+    return _install_registry(tmp_path_factory.mktemp("canine-release"))
+
+
+@pytest.fixture
+def upstream(published_registry, monkeypatch):
+    return _use_registry(published_registry, monkeypatch)
+
+
+def _use_registry(installed, monkeypatch):
+    registry, manifest, download = installed
+    name, release = manifest["dataset_id"], manifest["version"]
     monkeypatch.setattr("orfdata.datasets.DatasetRegistry", lambda **kwargs: registry)
     catalog = copy.deepcopy(canine_bulk.canine_bulk_catalog())
     source = catalog["sources"]["pfizer_2026_03"]
@@ -199,8 +216,9 @@ def test_explicit_acquisition_only_requests_pinned_shared_artifact(upstream, tmp
     assert calls == [((pin["dataset_id"], pin["version"]), {})]
 
 
-def test_frozen_snapshot_survives_mutated_upstream_and_detects_corruption(upstream, tmp_path):
-    registry, source = upstream
+def test_frozen_snapshot_survives_mutated_upstream_and_detects_corruption(tmp_path, monkeypatch):
+    # This case deliberately damages its upstream database. Never give it the shared one.
+    registry, source = _use_registry(_install_registry(tmp_path), monkeypatch)
     output = _curate(tmp_path)
     original = (output / "dataset.sqlite").read_bytes()
     pin = source["orfdata_peptides"]

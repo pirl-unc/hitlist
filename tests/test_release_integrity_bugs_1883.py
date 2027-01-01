@@ -235,6 +235,21 @@ def test_fallback_cell_line_mhc_alleles_recovery_and_safety_guards():
     assert _fallback_cell_line_mhc_alleles("HEK293", "II", "") == ""
 
 
+def test_reviewed_peptide_requires_exact_deposit_1885():
+    from hitlist.binding_assay_context import reviewed_binding_peptide
+
+    iri = "https://www.iedb.org/assay/1898975"
+    raw = "TEGVEALYLVC KGGS"
+    assert reviewed_binding_peptide("iedb", 22065673, iri, raw) == (
+        "TEGVEALYLVCKGGS",
+        "iedb:1898975:table_s2:v1",
+    )
+    assert reviewed_binding_peptide("iedb", 22065673, iri, "TEG VEALYLVCKGGS") is None
+    assert reviewed_binding_peptide("iedb", 22065674, iri, raw) is None
+    assert reviewed_binding_peptide("other", 22065673, iri, raw) is None
+    assert reviewed_binding_peptide("iedb", 22065673, iri + "0", raw) is None
+
+
 def test_build_release_filters_non_peptidic_strips_ptms_and_fixes_hygiene(tmp_path: Path):
     bundle_dir = tmp_path / "bundle"
     bundle_dir.mkdir()
@@ -357,6 +372,25 @@ def test_build_release_filters_non_peptidic_strips_ptms_and_fixes_hygiene(tmp_pa
             },
             {
                 "peptide": "TEGVEALYLVC KGGS",
+                "assay_iri": "http://www.iedb.org/assay/1898975",
+                "peptide_modifications": "",
+                "ligand_type": "linear_peptide",
+                "epitope_object_type_raw": "Linear peptide",
+                "mhc_allele_set": "H2-AA*d/AB*g7",
+                "mhc_class": "II",
+                "mhc_species": "Mus musculus",
+                "pmid": 22065673,
+                "source": "iedb",
+                "assay_method": "purified MHC/competitive/radioactivity",
+                "response_measured": "half maximal inhibitory concentration (IC50)",
+                "measurement_units": "nM",
+                "measurement_inequality": "=",
+                "quantitative_value": 1600.0,
+                "qualitative_measurement": "Positive",
+            },
+            {
+                # Same malformed string without the reviewed assay identifier.
+                "peptide": "TEGVEALYLVC KGGS",
                 "peptide_modifications": "",
                 "ligand_type": "linear_peptide",
                 "epitope_object_type_raw": "Linear peptide",
@@ -428,8 +462,13 @@ def test_build_release_filters_non_peptidic_strips_ptms_and_fixes_hygiene(tmp_pa
     assert ms_df["peptide_proforma"].tolist() == ["A[NAC]SDKETYELRY"]
 
     pmhc_df = pq.read_table(out_dir / "pmhc_assays.parquet").to_pandas()
-    assert pmhc_df["peptide"].tolist() == ["IVDQCCTSI"]
-    assert pmhc_df["peptide_proforma"].tolist() == ["IVDQCC[D-AA]TSI"]
+    assert pmhc_df["peptide"].tolist() == ["IVDQCCTSI", "TEGVEALYLVCKGGS"]
+    assert pmhc_df["peptide_proforma"].iloc[0] == "IVDQCC[D-AA]TSI"
+    assert pmhc_df["source_record_id"].iloc[1] == "http://www.iedb.org/assay/1898975"
+    assert pmhc_df["value"].iloc[1] == 1600.0
+    assert manifest["pmhc_reference_provenance"]["n_rows_by_peptide_review"] == {
+        "iedb:1898975:table_s2:v1": 1
+    }
 
     rec_df = pq.read_table(out_dir / "receptor_assays.parquet").to_pandas()
     assert rec_df["receptor_family"].tolist() == ["tcr_cd8"]

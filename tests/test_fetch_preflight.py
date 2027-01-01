@@ -203,11 +203,13 @@ def test_typed_download_errors_translates_upstream_insufficient_space():
 
 def test_terms_notice_is_printed_before_the_download_starts(data_dir, monkeypatch, capsys):
     _free_space(monkeypatch, 50 * 10**9)
+    # This test checks notice ordering. Use a tiny test-only download threshold.
+    monkeypatch.setitem(downloads.FETCHABLE_DATASETS["iedb"], "min_size_bytes", 1)
     seen_before_download = []
 
     def fake(url, dest, **kwargs):
         seen_before_download.append(capsys.readouterr().err)
-        Path(dest).write_bytes(b"x" * downloads.FETCHABLE_DATASETS["iedb"]["min_size_bytes"])
+        Path(dest).write_bytes(b"x")
         return Path(dest)
 
     monkeypatch.setattr(downloads, "download_to_file", fake)

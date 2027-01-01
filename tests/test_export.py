@@ -394,32 +394,36 @@ def test_ms_samples_parquet_roundtrip(tmp_path):
     assert 32161166 in rt["pmid"].values  # Chen 2020
 
 
-def test_scan_supplementary_parquet_roundtrip(tmp_path, full_supplementary_df):
-    """scan_supplementary output should survive a parquet round-trip."""
-    import pandas as pd
+def _parquet_roundtrip_batches(df, *, batch_rows=32_768):
+    """Check every row and column in memory, including the last partial batch."""
+    from io import BytesIO
 
-    df = full_supplementary_df
-    out = tmp_path / "supp.parquet"
-    df.to_parquet(out, index=False)
-    rt = pd.read_parquet(out)
-    assert len(rt) == len(df)
-    assert "peptide" in rt.columns
-    assert "mhc_restriction" in rt.columns
-    assert "pmid" in rt.columns
-    # Every supplementary row must carry a PMID
-    assert rt["pmid"].notna().all()
+    assert len(df) > 0
+    for start in range(0, len(df), batch_rows):
+        batch = df.iloc[start : start + batch_rows]
+        with BytesIO(batch.to_parquet(index=False)) as buffer:
+            restored = pd.read_parquet(buffer)
+        assert len(restored) == len(batch)
+        assert list(restored.columns) == list(df.columns)
+        yield restored
+
+
+def test_scan_supplementary_parquet_roundtrip(full_supplementary_df):
+    """Every supplementary row must carry a PMID after the round trip."""
+    rows_read = 0
+    for batch in _parquet_roundtrip_batches(full_supplementary_df):
+        assert {"peptide", "mhc_restriction", "pmid"} <= set(batch.columns)
+        assert batch["pmid"].notna().all()
+        rows_read += len(batch)
+    assert rows_read == len(full_supplementary_df)
 
 
 def test_generate_observations_monoallelic_filter(full_observations_df):
     """--mono-allelic / --multi-allelic should change row counts."""
     df_all = full_observations_df
-    df_mono = df_all[df_all["is_monoallelic"]]
-    df_multi = df_all[~df_all["is_monoallelic"]]
-    # Both subsets should be non-empty and smaller than the full table
-    assert len(df_mono) > 0, "Mono-allelic filter returned no rows"
-    assert len(df_multi) > 0, "Multi-allelic filter returned no rows"
-    assert len(df_mono) < len(df_all), "Mono-allelic filter did not reduce row count"
-    assert len(df_multi) < len(df_all), "Multi-allelic filter did not reduce row count"
+    mono = df_all["is_monoallelic"]
+    assert 0 < mono.sum() < len(df_all)
+    assert 0 < (~mono).sum() < len(df_all)
 
 
 def test_export_ships_no_fallback_shadow_columns(full_observations_df):
@@ -450,10 +454,11 @@ def test_generate_observations_provenance_columns(full_observations_df):
 
     assert set(df["sample_match_type"].unique()).issubset(set(SAMPLE_MATCH_TYPE_VALUES))
     # Most rows with alleles should have allele_match
-    has_allele = df[df["has_peptide_level_allele"]]
-    if len(has_allele) > 0:
-        allele_matched = (has_allele["sample_match_type"] == "allele_match").sum()
-        assert allele_matched > 0, "No rows have allele_match despite having alleles"
+    match_types = df.loc[df["has_peptide_level_allele"], "sample_match_type"]
+    if len(match_types) > 0:
+        assert match_types.eq("allele_match").any(), (
+            "No rows have allele_match despite having alleles"
+        )
 
 
 def test_generate_observations_is_chimeric_column(full_observations_df):
@@ -577,30 +582,10 @@ def test_generate_observations_is_non_peptide_ligand_opt_in():
         ), f"flagged allele {a!r} doesn't match any non-peptide MHC family"
 
 
-def test_generate_observations_parquet_export(tmp_path, full_observations_df):
-    """Parquet export path should produce a readable file without doubling RAM (#1705)."""
-    import gc
-
-    import pyarrow as pa
-    import pyarrow.parquet as pq
-
-    df = full_observations_df
-    out = tmp_path / "obs.parquet"
-    df.to_parquet(out, index=False)
-
-    # Verify full row count and schema from Parquet metadata plus full-column
-    # pandas readback of the first row group rather than loading a second
-    # 6.8M-row DataFrame on top of ``full_observations_df`` (#1705).
-    pf = pq.ParquetFile(out)
-    assert pf.metadata.num_rows == len(df)
-    assert set(pf.schema_arrow.names) == set(df.columns)
-    assert pf.num_row_groups > 0
-    sample_batch = pf.read_row_group(0).to_pandas()
-    assert len(sample_batch) > 0
-    assert set(sample_batch.columns) == set(df.columns)
-    del sample_batch, pf
-    gc.collect()
-    pa.default_memory_pool().release_unused()
+def test_generate_observations_parquet_export(full_observations_df):
+    """Validate the full export without duplicating it on disk (#1868)."""
+    rows_read = sum(len(batch) for batch in _parquet_roundtrip_batches(full_observations_df))
+    assert rows_read == len(full_observations_df)
 
 
 def test_generate_observations_table_not_built(tmp_path, monkeypatch):
@@ -4312,3 +4297,22 @@ def test_cli_parses_serotype_source_filter(monkeypatch, subcommand):
     cli.main()
 
     assert captured["serotype_source"] == ["reported", "derived"]
+
+
+def test_parquet_check_preserves_tail_without_scratch_files(tmp_path, monkeypatch):
+    """Keep the batch boundary and every column, including a short last batch."""
+    df = pd.DataFrame({"key": range(5), "label": pd.Categorical(["a", "b", "a", None, "c"])})
+    original = pd.DataFrame.to_parquet
+    batch_sizes = []
+
+    def capture(batch, path=None, **kwargs):
+        assert path is None
+        batch_sizes.append(len(batch))
+        return original(batch, **kwargs)
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(pd.DataFrame, "to_parquet", capture)
+    restored = pd.concat(_parquet_roundtrip_batches(df, batch_rows=2), ignore_index=True)
+    pd.testing.assert_frame_equal(restored, df)
+    assert batch_sizes == [2, 2, 1]
+    assert not list(tmp_path.iterdir())

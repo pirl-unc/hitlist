@@ -350,7 +350,7 @@ sources:
     predictor: bigmhc_im
     version: "1.0"
     mhc_class: "I"
-    dataset_key: null
+    dataset_key: bigmhc_im_train
     filename: training_set_overlap/bigmhc-datasets.zip
     members:
       - im_train.csv
@@ -358,34 +358,40 @@ sources:
     peptide_columns:
       - pep
       - peptide
-    pmid: 37460711
-    url: https://data.mendeley.com/datasets/dvmz6pkzvb
+    pmid: 37829001
+    url: https://data.mendeley.com/public-files/datasets/dvmz6pkzvb/files/1da0314f-692d-4c39-b81f-fa2a7dba86bf/file_downloaded
+    expected_size: 144274974
+    expected_sha256: 0d152a452756cf2e0014ffced6afc25118e7c11cf1f626b26e49f50f79edffaa
     notes: >-
-      BigMHC_IM Class I T-cell immunogenicity transfer-learning training split
-      (im_train.csv inside Mendeley Data 10.17632/dvmz6pkzvb datasets.zip;
-      Albert et al., Nat Mach Intell 2023; KarchinLab/bigmhc). Mendeley direct
-      file downloads require an interactive browser download; place datasets.zip
-      at ~/.hitlist/training_set_overlap/bigmhc-datasets.zip or pass
-      --training-set-overlap bigmhc_im=PATH (#1831).
+      Albert et al. (PMID 37829001), datasets.zip, im_train.csv only.
+      Both labels in the authors' training split give 6,185 rows and 5,975
+      distinct peptides. Exclude validation, test and presentation files.
 
   prime_2_0:
     predictor: prime
     version: "2.0"
     mhc_class: "I"
-    dataset_key: null
-    filename: training_set_overlap/prime-2.0-SuppTables.zip
+    dataset_key: prime_2_0_train
+    filename: training_set_overlap/prime-2.0-TableS4.xlsx
+    fallback_filename: training_set_overlap/prime-2.0-SuppTables.zip
+    members:
+      - SuppTables/TableS4.xlsx
+      - DatasetS3_PRIME.xlsx
     parser: tabular_all
     peptide_columns:
+      - mutant
       - peptide
       - peptides
       - epitope
       - mut_peptide
     pmid: 36603583
-    url: https://data.mendeley.com/datasets/2kmmjp4tmm
+    url: https://pmc-oa-opendata.s3.amazonaws.com/PMC9811684.1/mmc6.xlsx
+    expected_size: 4505778
+    expected_sha256: 641a104764167f9f04bafb6606e519e5625740ed1720af7d15ac9026636bc23a
     notes: >-
-      PRIME 2.0 Class I T-cell immunogenicity training dataset (Dataset S3 /
-      SuppTables.zip on Mendeley Data 10.17632/2kmmjp4tmm; Gfeller et al.,
-      Cell Systems 2023, PMID 36603583, PMC9811684). Mendeley direct file
-      downloads require an interactive browser download; place SuppTables.zip or
-      extracted Dataset S3 CSV/XLSX at ~/.hitlist/training_set_overlap/prime-2.0-SuppTables.zip
-      or pass --training-set-overlap prime_2_0=PATH (#1831).
+      Gfeller et al. (PMID 36603583), Table S4, Mutant column. Count all
+      training inputs described in Figure 3 and STAR Methods, including
+      6,680 experimental rows and 58,905 additional random negatives
+      (63,494 distinct peptides). The published Table S3 benchmarks
+      MixMHCpred and is excluded. The PMC workbook is byte-identical to
+      SuppTables/TableS4.xlsx in the authors' archived ZIP.

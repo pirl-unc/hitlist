@@ -61,6 +61,7 @@ from ..binding_assay_context import (
     binding_protocol_registry_contract,
     review_binding_targets,
     review_binding_units,
+    reviewed_binding_peptide,
 )
 from ..binding_sources import (
     NETMHCIIPAN43_BA_DATASET,
@@ -1530,6 +1531,15 @@ def _extract_peptides_from_excel(
     sheets = pd.read_excel(source, sheet_name=None, dtype=str)
     for sheet_df in sheets.values():
         if isinstance(sheet_df, pd.DataFrame) and not sheet_df.empty:
+            # Some supplementary workbooks put a title above the header. Only
+            # promote that row when it contains a declared peptide column.
+            if peptide_columns:
+                allowed = {name.lower() for name in peptide_columns}
+                header = {str(c).strip().lower() for c in sheet_df.columns}
+                if not header.intersection(allowed):
+                    first = [str(c).strip() for c in sheet_df.iloc[0]]
+                    if any(c.lower() in allowed for c in first):
+                        sheet_df = sheet_df.iloc[1:].set_axis(first, axis="columns")
             out |= _extract_peptides_from_dataframe(
                 sheet_df,
                 positive_only_if_labeled=positive_only_if_labeled,
@@ -7005,6 +7015,7 @@ def _stream_binding_to_pmhc(
     n_with_ref_id = 0
     n_nopmid_with_ref_iri = 0
     n_with_protocol_id = 0
+    peptide_reviews: Counter[str] = Counter()
 
     for rg in range(pf.num_row_groups):
         df = pf.read_row_group(rg, columns=want).to_pandas()
@@ -7203,7 +7214,13 @@ def _stream_binding_to_pmhc(
                                 pair_key=pair_k_ex,
                             )
                 continue
-            pep, mod_val = _strip_raw_iedb_peptide(raw_peps[i], mods[i])
+            raw_peptide = raw_peps[i]
+            if " " in raw_peptide and not mods[i]:
+                review = reviewed_binding_peptide(srcs[i], pmids[i], iris[i], raw_peptide)
+                if review is not None:
+                    raw_peptide, review_id = review
+                    peptide_reviews[review_id] += 1
+            pep, mod_val = _strip_raw_iedb_peptide(raw_peptide, mods[i])
             if not pep or _MALFORMED_PEPTIDE_RE.search(pep):
                 if non_peptidic_filtered is not None:
                     non_peptidic_filtered["malformed_peptide"] = (
@@ -7580,6 +7597,7 @@ def _stream_binding_to_pmhc(
         }
         resolution_stats["reference_provenance"] = {
             "n_binding_rows": n_emitted,
+            "n_rows_by_peptide_review": dict(sorted(peptide_reviews.items())),
             "n_with_source_reference_id": n_with_ref_id,
             "n_distinct_source_reference_ids": len(distinct_ref_ids),
             "n_missing_pmid_with_reference_iri": n_nopmid_with_ref_iri,
@@ -11120,6 +11138,8 @@ def build_release(
         for flag_name, spec in overlap_registry.items():
             found_paths: list[Path] = []
             primary_p = _resolve_one_overlap(spec.get("dataset_key"), spec.get("filename"))
+            if primary_p is None and spec.get("fallback_filename"):
+                primary_p = _resolve_one_overlap(None, spec["fallback_filename"])
             if primary_p is not None:
                 found_paths.append(primary_p)
             extra = spec.get("additional_sources")

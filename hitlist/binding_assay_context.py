@@ -1406,6 +1406,46 @@ def _normalize_assay_key(value: str) -> str:
     return text.casefold()
 
 
+@lru_cache(maxsize=1)
+def _binding_peptide_reviews() -> dict[tuple[int, str, str], tuple[str, str]]:
+    """Validate the reviewed IEDB binding table transcription corrections."""
+    doc = load_curation_yaml(files("hitlist").joinpath("data/binding_peptide_reviews.yaml"))
+    if doc.get("schema_version") != 1:
+        raise ValueError("Unsupported binding peptide review schema")
+    reviews = {}
+    for row in doc["reviews"]:
+        assay = _normalize_assay_key(row["assay_iri"])
+        original = row["deposited_peptide"]
+        reviewed = row["reviewed_peptide"]
+        key = (int(row["pmid"]), assay, original)
+        if (
+            not assay.startswith("iedb_assay:")
+            or not row["evidence"].strip()
+            or not re.fullmatch("[A-Z]+", reviewed)
+            or original == reviewed
+            or original.replace(" ", "") != reviewed
+            or key in reviews
+        ):
+            raise ValueError(f"Invalid or duplicate binding peptide review for {assay}")
+        reviews[key] = (reviewed, row["review_id"])
+    return reviews
+
+
+def reviewed_binding_peptide(
+    source: str, pmid: int | None, assay_iri: str, peptide: str
+) -> tuple[str, str] | None:
+    """Look up one exact IEDB transcription correction.
+
+    Returns
+    -------
+    tuple or None
+        Reviewed peptide and review identifier when the deposit matches.
+    """
+    if source != "iedb" or pmid is None:
+        return None
+    return _binding_peptide_reviews().get((pmid, _normalize_assay_key(assay_iri), peptide))
+
+
 def _load_and_validate_target_reviews(path=TARGET_REVIEW_YAML_SOURCE) -> dict:
     doc = load_curation_yaml(path)
     if not isinstance(doc, dict):

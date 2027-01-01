@@ -374,7 +374,6 @@ def write_training_bundle(
             line_expression._fingerprint_at,
             line_expression._packaged_rows,
             line_expression._expression_sources_at,
-            line_expression._composed_rows,
             line_expression._carry_plan,
             line_expression._index_status,
         ):

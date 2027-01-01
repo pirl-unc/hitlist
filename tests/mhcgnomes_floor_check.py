@@ -16,7 +16,7 @@ test is collected.
 
 Kept separate from ``conftest.py`` so the parsing/comparison logic has a
 public surface that can be unit-tested independently of an actual pytest
-session, mirroring ``tests.xdist_cache``.
+session.
 """
 
 from __future__ import annotations

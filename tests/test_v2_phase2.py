@@ -6947,11 +6947,15 @@ def test_tcell_immunogenicity_overlap_registry_parsers_1831(tmp_path: Path) -> N
     """#1831: BigMHC_IM, PRIME 2.0, DeepImmuno, SPEARMINT & TLimmuno2 overlap parsing."""
     import zipfile
 
+    from hitlist.downloads import FETCHABLE_DATASETS
     from hitlist.v2.collate import _TrainingSetOverlapIndex, load_training_set_overlap_registry
 
     reg = load_training_set_overlap_registry()
     for key in ("deepimmuno", "spearmint", "tlimmuno2", "bigmhc_im", "prime_2_0"):
-        assert key in reg
+        download = FETCHABLE_DATASETS[reg[key]["dataset_key"]]
+        for field in ("url", "filename", "expected_size", "expected_sha256"):
+            assert reg[key][field] == download[field]
+    assert reg["bigmhc_im"]["pmid"] == 37829001
 
     # 1. DeepImmuno UTF-8 BOM CSV
     di_csv = tmp_path / "deepimmuno.csv"
@@ -6987,16 +6991,21 @@ def test_tcell_immunogenicity_overlap_registry_parsers_1831(tmp_path: Path) -> N
     big_zip = tmp_path / "bigmhc-datasets.zip"
     with zipfile.ZipFile(big_zip, "w") as zf:
         zf.writestr("datasets/im_train.csv", "mhc,pep,tgt\nHLA-A*02:01,AIGMHCTRAINP,1\n")
+        zf.writestr("datasets/im_val.csv", "mhc,pep,tgt\nHLA-A*02:01,AIGMHCVALPP,1\n")
         zf.writestr("datasets/im_test.csv", "mhc,pep,tgt\nHLA-A*02:01,AIGMHCTESTPP,1\n")
 
     # 5. PRIME 2.0 SuppTables.zip with XLSX sheet
     prime_zip = tmp_path / "prime-2.0-SuppTables.zip"
-    xlsx_path = tmp_path / "DatasetS3.xlsx"
-    pd.DataFrame({"Peptide": ["PRIMETRAINPP"], "Allele": ["HLA-A*02:01"]}).to_excel(
-        xlsx_path, index=False
-    )
+    xlsx_path = tmp_path / "mmc6.xlsx"
+    with pd.ExcelWriter(xlsx_path, engine="openpyxl") as writer:
+        pd.DataFrame({"Mutant": ["PRIMETRAINPP", "PRIMENEGPP"], "Random": [0, 1]}).to_excel(
+            writer, index=False, startrow=1, sheet_name="TableS4"
+        )
+        writer.sheets["TableS4"]["A1"] = "Table S4: training data"
     with zipfile.ZipFile(prime_zip, "w") as zf:
-        zf.write(xlsx_path, arcname="DatasetS3.xlsx")
+        zf.write(xlsx_path, arcname="SuppTables/TableS4.xlsx")
+        zf.writestr("SuppTables/TableS3.xlsx", b"must never open benchmark workbook")
+        zf.writestr("SuppTables/TableS2.txt", "Peptide\nMHCPEPTIDE\n")
 
     idx = _TrainingSetOverlapIndex(
         None,
@@ -7014,7 +7023,10 @@ def test_tcell_immunogenicity_overlap_registry_parsers_1831(tmp_path: Path) -> N
     assert idx.source_manifest["spearmint"]["n_unique_peptides"] == 1
     assert idx.source_manifest["tlimmuno2"]["n_unique_peptides"] == 2
     assert idx.source_manifest["bigmhc_im"]["n_unique_peptides"] == 1
-    assert idx.source_manifest["prime_2_0"]["n_unique_peptides"] == 1
+    assert idx.source_manifest["prime_2_0"]["n_unique_peptides"] == 2
+    standalone = _TrainingSetOverlapIndex(None, source_paths={"prime_2_0": xlsx_path}, registry=reg)
+    assert standalone.flags_for_list(["PRIMETRAINPP", "PRIMENEGPP"]) == [["prime_2_0"]] * 2
+    assert idx.flags_for_list(["MHCPEPTIDE", "AIGMHCVALPP"]) == [[], []]
 
     # Verify exact flagging and zero leakage of MHC pseudosequences or im_test.csv
     flags = idx.flags_for_list(

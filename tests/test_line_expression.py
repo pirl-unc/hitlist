@@ -51,14 +51,12 @@ _STARTER_LINES = {
 }
 
 
-@pytest.fixture
-def installed_depmap(tmp_path, monkeypatch):
-    """Resolver tests opt into actual synthetic RNA rows, not registry promises."""
-    from hitlist import downloads
+@pytest.fixture(scope="module")
+def depmap_index(tmp_path_factory):
+    """Build the same packaged plus synthetic index once for read-only resolver tests."""
     from hitlist.line_expression import _load_packaged_union, write_line_expression_index
     from hitlist.parquet_io import concat_non_empty
 
-    monkeypatch.setattr(downloads, "_override_data_dir", tmp_path)
     extra = pd.DataFrame(
         {
             "line_key": ["HeLa", "SAOS2", "K562"],
@@ -71,9 +69,17 @@ def installed_depmap(tmp_path, monkeypatch):
             "log2_tpm": 1.0,
         }
     )
-    write_line_expression_index(
-        concat_non_empty([_load_packaged_union(), extra], extra.columns, sort=False)
+    return write_line_expression_index(
+        concat_non_empty([_load_packaged_union(), extra], extra.columns, sort=False),
+        path=tmp_path_factory.mktemp("depmap") / "line_expression.parquet",
     )
+
+
+@pytest.fixture
+def installed_depmap(depmap_index, monkeypatch):
+    from hitlist import downloads
+
+    monkeypatch.setattr(downloads, "_override_data_dir", depmap_index.parent)
 
 
 def test_registry_covers_starter_lines():
@@ -1750,25 +1756,117 @@ def test_changed_inputs_keep_registered_downloads_and_drop_the_rest(isolated_ind
     assert "plus its downloaded rows for HeLa, K562" in message
 
 
-def test_carried_rows_are_read_once_per_index(isolated_index, monkeypatch):
-    """An export reads the index once per line; carrying must not multiply that."""
+@pytest.mark.parametrize("state", ["current", "legacy", "inputs_changed"])
+def test_projected_expression_reads_filter_at_the_index(isolated_index, monkeypatch, state):
+    """A projected lookup must never materialize or cache a whole index (#1886)."""
+    import json
+
+    import pyarrow.parquet as pq
+
     from hitlist import line_expression as le
+    from hitlist.parquet_io import atomic_write_parquet
 
-    _index(isolated_index, [("HeLa", "DepMap_24Q4_gene"), ("K562", "DepMap_24Q4_gene")])
-    full_reads = []
-    read = le._read_parquet_or_warn
+    stamp = le.line_expression_index_stamp()
+    if state == "inputs_changed":
+        stamp["packaged_inputs"] = "stale"
+    metadata = (
+        None if state == "legacy" else {le.INDEX_STAMP_METADATA_KEY: json.dumps(stamp).encode()}
+    )
+    frame = pd.DataFrame(
+        {
+            "line_key": ["K562"] * 3 + ["HeLa"],
+            "source_id": ["DepMap_24Q4_transcript"] * 4,
+            "profile_id": ["PR-1"] * 4,
+            "granularity": ["transcript"] * 4,
+            "gene_id": ["ENSG1", "ENSG2", "ENSG1", "ENSG1"],
+            "gene_name": ["TP53", "MYC", "TP53", "TP53"],
+            "transcript_id": ["ENST1", "ENST2", "ENST3", "ENST1"],
+            "tpm": [1.0, 2.0, 3.0, 4.0],
+            "reference": ["irrelevant"] * 4,
+        }
+    )
+    atomic_write_parquet(frame, isolated_index, metadata=metadata)
+    read = pq.read_table
+    scans = []
 
-    def counting(path, columns=None):
-        if columns is None:
-            full_reads.append(path)
-        return read(path, columns=columns)
+    def counting(path, **kwargs):
+        result = read(path, **kwargs)
+        if Path(path) == isolated_index:
+            scans.append((kwargs["columns"], str(kwargs["filters"]), result.num_rows))
+        return result
 
-    monkeypatch.setattr(le, "_read_parquet_or_warn", counting)
+    monkeypatch.setattr(pq, "read_table", counting)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
-        for line in ("HeLa", "K562", "GM12878", "HAP1", "HeLa"):
-            le.load_line_expression(line_key=line)
-    assert len(full_reads) == 1
+        assert ("K562", "DepMap_24Q4_transcript") in le._available_expression_sources()
+        for _ in range(2):
+            result = le.load_line_expression(
+                line_key=iter(["K562"]),
+                gene_id="ENSG1",
+                gene_name=["TP53", "MYC"],
+                source_id="DepMap_24Q4_transcript",
+                granularity="transcript",
+                transcript_id="ENST3",
+                columns=["tpm", "missing"],
+            )
+            assert result.to_dict("list") == {"tpm": [3.0]}
+    assert len(scans) == 2
+    for names, predicate, n_rows in scans:
+        assert n_rows == 1
+        assert "reference" not in names
+        assert "transcript_id" not in names
+        for field in [
+            "line_key",
+            "gene_id",
+            "gene_name",
+            "source_id",
+            "granularity",
+            "transcript_id",
+        ]:
+            assert field in predicate
+        if state == "current":
+            assert names == ["tpm"]
+
+
+def test_legacy_expression_filter_matches_enriched_names_and_exact_pairs(isolated_index):
+    from hitlist.parquet_io import atomic_write_parquet
+
+    atomic_write_parquet(
+        pd.DataFrame(
+            {
+                "line_key": ["HeLa", "K562", "HAP1", "K562"],
+                "source_id": ["DepMap_24Q4_gene"] * 4,
+                "profile_id": [""] * 4,
+                "granularity": ["gene"] * 4,
+                "gene_id": ["ENSG00000006327"] * 3 + ["ENSG00000136997"],
+                "gene_name": ["", "TNFRSF12A", "TNFRSF12A", "  "],
+                "tpm": [1.0, 2.0, 3.0, 4.0],
+            }
+        ),
+        isolated_index,
+    )
+    with pytest.warns(RuntimeWarning, match="predates index stamping"):
+        rows = load_line_expression(
+            line_key=["HeLa", "K562", "HAP1"],
+            gene_name="TNFRSF12A",
+            source_id="DepMap_24Q4_gene",
+            columns=["tpm", "line_key"],
+        )
+    assert rows.to_dict("list") == {"tpm": [1.0, 2.0], "line_key": ["HeLa", "K562"]}
+    projected = load_line_expression(line_key=["HeLa", "K562", "HAP1"], columns=["line_key", "tpm"])
+    assert projected.columns.tolist() == ["line_key", "tpm"]
+    assert len(projected) == _packaged_count("HAP1") + 3
+    assert projected.tail(3).tpm.tolist() == [1.0, 2.0, 4.0]
+    assert load_line_expression(line_key=[], columns=["tpm"]).empty
+
+
+def test_current_index_empty_filter_and_unknown_projection(isolated_index):
+    from hitlist.line_expression import line_expression_index_stamp
+
+    _index(isolated_index, [("HeLa", "DepMap_24Q4_gene")], stamp=line_expression_index_stamp())
+    assert load_line_expression(line_key=[], columns=["tpm"]).shape == (0, 1)
+    assert load_line_expression(line_key="HeLa", columns=["unknown"]).shape == (1, 0)
+    assert load_line_expression(line_key="HeLa", columns=[]).shape[1] > 0
 
 
 def test_other_build_version_uses_packaged_rows_only(isolated_index):

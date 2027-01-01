@@ -12,7 +12,7 @@
 #
 # ``--all`` runs as TWO separate pytest processes, not one (#483):
 # non-integration first, then integration. CI has done this since
-# #272/#274 — a fresh process for the ~2-4 GB ``full_observations_df``
+# #272/#274 — a fresh process for the session-scoped ``full_observations_df``
 # fixture, rather than one that already carries whatever the preceding
 # ~1500 non-integration tests left allocated (freed objects don't
 # necessarily return pages to the OS; a long-lived interpreter's heap

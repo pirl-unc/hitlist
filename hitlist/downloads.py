@@ -1125,6 +1125,26 @@ FETCHABLE_DATASETS: dict[str, dict[str, Any]] = {
         "expected_sha256": "8ec7fb380a69ff23dcd03906ff151a0f80cace899bd5ab9da61368b611c7da22",
     },
     # T-cell immunogenicity & stability predictor training-set overlap tables (#1831).
+    "bigmhc_im_train": {
+        "url": "https://data.mendeley.com/public-files/datasets/dvmz6pkzvb/files/1da0314f-692d-4c39-b81f-fa2a7dba86bf/file_downloaded",
+        "filename": "training_set_overlap/bigmhc-datasets.zip",
+        "description": "BigMHC training and evaluation data (Albert et al., PMID 37829001)",
+        "usage": "Optional training_set_overlap flagging from im_train.csv only (#1831).",
+        "terms": "https://data.mendeley.com/datasets/dvmz6pkzvb/2",
+        "min_size_bytes": 100_000_000,
+        "expected_size": 144_274_974,
+        "expected_sha256": "0d152a452756cf2e0014ffced6afc25118e7c11cf1f626b26e49f50f79edffaa",
+    },
+    "prime_2_0_train": {
+        "url": "https://pmc-oa-opendata.s3.amazonaws.com/PMC9811684.1/mmc6.xlsx",
+        "filename": "training_set_overlap/prime-2.0-TableS4.xlsx",
+        "description": "PRIME 2.0 training data (Gfeller et al., PMID 36603583, Table S4)",
+        "usage": "Optional training_set_overlap flagging for PRIME 2.0. Requires hitlist[curation].",
+        "terms": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9811684/",
+        "min_size_bytes": 4_000_000,
+        "expected_size": 4_505_778,
+        "expected_sha256": "641a104764167f9f04bafb6606e519e5625740ed1720af7d15ac9026636bc23a",
+    },
     "deepimmuno_train": {
         "url": "https://raw.githubusercontent.com/frankligy/DeepImmuno/main/data/remove_low_negative/remove0123.csv",
         "filename": "training_set_overlap/deepimmuno-remove0123.csv",

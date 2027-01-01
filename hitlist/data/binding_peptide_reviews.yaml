@@ -1,0 +1,12 @@
+schema_version: 1
+reviews:
+  - review_id: "iedb:1898975:table_s2:v1"
+    assay_iri: "http://www.iedb.org/assay/1898975"
+    pmid: 22065673
+    deposited_peptide: "TEGVEALYLVC KGGS"
+    reviewed_peptide: "TEGVEALYLVCKGGS"
+    evidence: >-
+      Mohan et al., J Exp Med (2011), doi:10.1084/jem.20111502,
+      supplemental page S1, Table S2, Nested B:12–20 K20, IC50 1.6 ± 0.15 µM.
+      The italic K follows the bold insulin segment in the same sequence.
+      IEDB assay 1898975 records 1600 nM and a space before K (#1885).
