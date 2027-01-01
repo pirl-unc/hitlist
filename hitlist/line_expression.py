@@ -91,6 +91,9 @@ from pathlib import Path
 from typing import Any, SupportsInt
 
 import pandas as pd
+import pyarrow as pa
+import pyarrow.compute as pc
+import pyarrow.parquet as pq
 from pyarrow import ArrowInvalid
 
 from .curation_yaml import load_curation_yaml
@@ -1172,8 +1175,17 @@ def _expression_sources_at(
     path: str, signature: tuple[int, int, int] | None, fingerprint: str
 ) -> frozenset[tuple[str, str]]:
     """Source availability, read once per artifact identity and packaged inputs."""
-    rows = _line_expression_rows(Path(path), columns=["line_key", "source_id"])
-    return frozenset(rows[["line_key", "source_id"]].itertuples(index=False, name=None))
+    state, _ = _index_status(path, signature, fingerprint)
+    if state == "current":
+        pairs = _index_pairs(path)
+        if pairs is not None:
+            return pairs
+    elif state != "absent":
+        _warn_about_index(path, signature, fingerprint)
+    packaged = _pairs(_packaged_rows(fingerprint))
+    if signature is not None and state in ("legacy", "inputs_changed"):
+        return packaged | _carry_plan(path, signature, fingerprint).kept
+    return packaged
 
 
 #: Outcomes of :func:`_curated_engineering`.  ``unresolved`` means the label
@@ -2485,17 +2497,36 @@ def _packaged_source_ids() -> frozenset[str]:
     )
 
 
-def _read_parquet_or_warn(path: str, columns=None) -> pd.DataFrame | None:
+def _warn_read_failure(path: str, exc: Exception) -> None:
+    warnings.warn(
+        f"Failed to read built line expression parquet at {path}; "
+        f"falling back to packaged sources. {exc}",
+        RuntimeWarning,
+        stacklevel=4,
+    )
+
+
+def _index_pairs(path: str, *, check_profiles: bool = False) -> frozenset | None:
+    """Read distinct provenance in bounded batches, without loading expression values."""
+    pairs = set()
     try:
-        return pd.read_parquet(path, columns=columns)
-    except (ArrowInvalid, OSError, ValueError) as exc:
-        warnings.warn(
-            f"Failed to read built line expression parquet at {path}; "
-            f"falling back to packaged sources. {exc}",
-            RuntimeWarning,
-            stacklevel=3,
-        )
+        with pq.ParquetFile(path) as parquet:
+            columns = ["line_key", "source_id"]
+            if check_profiles:
+                columns.extend(["granularity", "profile_id"])
+            for batch in parquet.iter_batches(columns=columns, batch_size=131_072):
+                table = pa.Table.from_batches([batch])
+                # The same profile can occur once for each of hundreds of thousands
+                # of genes or transcripts. Reduce before converting to pandas.
+                distinct = table.group_by(table.column_names).aggregate([]).to_pandas()
+                if check_profiles:
+                    distinct["profiled"] = _built_with_default_profiles(distinct)
+                    distinct = distinct[["line_key", "source_id", "profiled"]]
+                pairs.update(distinct.itertuples(index=False, name=None))
+    except (ArrowInvalid, OSError, ValueError, KeyError) as exc:
+        _warn_read_failure(path, exc)
         return None
+    return frozenset(pairs)
 
 
 def _built_with_default_profiles(rows: pd.DataFrame) -> pd.Series:
@@ -2518,7 +2549,6 @@ def _built_with_default_profiles(rows: pd.DataFrame) -> pd.Series:
 class _CarryPlan:
     """What a non-current index contributes to reads, decided once per index."""
 
-    rows: pd.DataFrame
     kept: frozenset[tuple[str, str]]
     unregistered: frozenset[tuple[str, str]]
     unprofiled: frozenset[tuple[str, str]]
@@ -2535,35 +2565,21 @@ def _pairs(rows: pd.DataFrame) -> frozenset[tuple[str, str]]:
 
 @lru_cache(maxsize=2)
 def _carry_plan(path: str, signature: tuple[int, int, int], fingerprint: str) -> _CarryPlan:
-    """The index's downloaded rows a rebuild from the same downloads would keep.
-
-    Kept: rows from non-packaged sources whose (line, source) pair the current
-    registry lists and whose provenance meets the current builder's
-    invariants (:func:`_built_with_default_profiles`), re-enriched against
-    this release's registry and ``sources.yaml``.  Cached per artifact
-    identity, so an export that reads the index once per line pays for this
-    once.
-    """
-    empty = frozenset()
-    rows = _read_parquet_or_warn(path)
-    if rows is None or rows.empty:
-        return _CarryPlan(
-            rows=enrich_line_expression_rows(pd.DataFrame()),
-            kept=empty,
-            unregistered=empty,
-            unprofiled=empty,
-        )
-    downloaded = rows[~rows["source_id"].astype(str).isin(_packaged_source_ids())]
-    key = downloaded["line_key"].astype(str) + "\t" + downloaded["source_id"].astype(str)
-    registered = key.isin({f"{line}\t{source}" for line, source in _registered_pairs()})
-    profiled = _built_with_default_profiles(downloaded)
-    kept = downloaded[registered & profiled]
-    return _CarryPlan(
-        rows=enrich_line_expression_rows(kept),
-        kept=_pairs(kept),
-        unregistered=_pairs(downloaded[~registered]),
-        unprofiled=_pairs(downloaded[registered & ~profiled]),
-    )
+    """Cache only the pair sets needed by warnings and anchor resolution."""
+    packaged = _packaged_source_ids()
+    registered = _registered_pairs()
+    kept, unregistered, unprofiled = set(), set(), set()
+    for line, source, profiled in _index_pairs(path, check_profiles=True) or ():
+        if source in packaged:
+            continue
+        pair = (line, source)
+        if pair not in registered:
+            unregistered.add(pair)
+        elif profiled:
+            kept.add(pair)
+        else:
+            unprofiled.add(pair)
+    return _CarryPlan(frozenset(kept), frozenset(unregistered), frozenset(unprofiled))
 
 
 def _describe_pairs(pairs: frozenset[tuple[str, str]]) -> str:
@@ -2624,12 +2640,8 @@ def _warn_about_index(path: str, signature, fingerprint: str) -> None:
         warnings.warn(message, RuntimeWarning, stacklevel=4)
         return
     if state == "other_version":
-        rows = _read_parquet_or_warn(path, columns=["line_key", "source_id"])
-        held = (
-            frozenset()
-            if rows is None
-            else frozenset(p for p in _pairs(rows) if p[1] not in _packaged_source_ids())
-        )
+        packaged = _packaged_source_ids()
+        held = frozenset(p for p in _index_pairs(path) or () if p[1] not in packaged)
         message = (
             f"Line expression index at {path} was written by another index format "
             f"({detail}), so reads use the packaged sources instead"
@@ -2671,17 +2683,91 @@ def _warn_about_index(path: str, signature, fingerprint: str) -> None:
     warnings.warn(message, RuntimeWarning, stacklevel=4)
 
 
-@lru_cache(maxsize=2)
-def _composed_rows(path: str, signature, fingerprint: str) -> pd.DataFrame:
-    """Packaged rows plus a non-current index's carried downloads, built once."""
-    return concat_non_empty(
-        [_packaged_rows(fingerprint), _carry_plan(path, signature, fingerprint).rows],
-        LINE_EXPRESSION_COLUMNS,
-        sort=False,
-    )
+def _filtered_rows(rows: pd.DataFrame, filters: dict[str, list[str]]) -> pd.DataFrame:
+    for name, values in filters.items():
+        if name in rows:
+            rows = rows[rows[name].isin(values)]
+    return rows
 
 
-def _line_expression_rows(path: Path, columns=None) -> pd.DataFrame:
+_INDEX_VALUE_COLUMNS = {"gene_id", "gene_name", "transcript_id", "tpm", "log2_tpm"}
+_INDEX_PROVENANCE_COLUMNS = ("line_key", "source_id", "granularity", "profile_id")
+
+
+def _read_index(
+    path: Path,
+    columns: list[str] | None,
+    filters: dict[str, list[str]],
+    *,
+    carry: _CarryPlan | None = None,
+) -> pd.DataFrame | None:
+    """Push filters and the requested projection into both index read paths."""
+    try:
+        available = pq.read_schema(path).names
+        selected = list(dict.fromkeys(columns or available))
+        predicate = None
+        if carry is not None:
+            # Only value columns survive enrichment. Registry metadata is refreshed.
+            selected = [name for name in selected if name in _INDEX_VALUE_COLUMNS]
+            selected.extend(_INDEX_PROVENANCE_COLUMNS)
+            if "gene_name" in filters or "gene_name" in selected:
+                selected.extend(["gene_id", "gene_name"])
+            pairs = [
+                pair
+                for pair in carry.kept
+                if ("line_key" not in filters or pair[0] in filters["line_key"])
+                and ("source_id" not in filters or pair[1] in filters["source_id"])
+            ]
+            if not pairs:
+                return None
+            predicate = pc.field("source_id").isin(sorted({source for _, source in pairs}))
+        elif "species_taxon_id" in selected and "species_taxon_id" not in available:
+            selected.append("species")
+        for name, values in filters.items():
+            if name not in available:
+                continue
+            field = pc.field(name)
+            term = field.isin(values) if values else pc.scalar(False)
+            if carry is not None and name == "gene_name" and values:
+                # A blank symbol can acquire its name from the current ENSG map.
+                trimmed = pc.utf8_trim_whitespace(field)  # ty: ignore[missing-attribute]
+                term = term | field.is_null() | (trimmed == "")
+            predicate = term if predicate is None else predicate & term
+        read_columns = [name for name in dict.fromkeys(selected) if name in available]
+        rows = pq.read_table(path, columns=read_columns, filters=predicate).to_pandas()
+    except (ArrowInvalid, OSError, ValueError) as exc:
+        _warn_read_failure(str(path), exc)
+        return None
+    if carry is None:
+        return rows
+    # A pair can have a mix of valid and unprofiled transcript rows. Check
+    # each row and preserve exact pairs even for multi-line requests.
+    keys = pd.MultiIndex.from_frame(rows[["line_key", "source_id"]])
+    valid = keys.isin(pairs) & _built_with_default_profiles(rows)
+    # Only check names that can change during enrichment or were absent
+    # from the legacy schema. Other filter columns may have been projected out.
+    residual = {k: v for k, v in filters.items() if k == "gene_name" or k not in available}
+    rows = rows[valid]
+    if (
+        columns
+        and not residual
+        and "gene_name" not in columns
+        and set(columns) <= set(rows.columns)
+    ):
+        # A batched value lookup can return millions of rows. Avoid expanding
+        # each one to the full set of source annotations only to discard them.
+        for name in ("tpm", "log2_tpm"):
+            if name in columns:
+                rows[name] = pd.to_numeric(rows[name], errors="coerce").astype("float64")
+        if "profile_id" in columns:
+            rows["profile_id"] = rows["profile_id"].fillna("")
+        return rows[list(dict.fromkeys(columns))]
+    return _filtered_rows(enrich_line_expression_rows(rows), residual)
+
+
+def _line_expression_rows(
+    path: Path, columns: list[str] | None, filters: dict[str, list[str]]
+) -> pd.DataFrame:
     """The rows every reader sees — the one decision about the built index (#577).
 
     ``current``: the index itself.  ``legacy`` or ``inputs_changed``: this
@@ -2696,7 +2782,7 @@ def _line_expression_rows(path: Path, columns=None) -> pd.DataFrame:
     """
     signature, fingerprint, state, _detail = _status_of(path)
     if state == "current":
-        rows = _read_parquet_or_warn(str(path), columns=columns)
+        rows = _read_index(path, columns, filters)
         if rows is not None:
             if "species" in rows.columns:
                 from .curation import canonical_binomial_species, canonical_species_taxon_id
@@ -2706,7 +2792,7 @@ def _line_expression_rows(path: Path, columns=None) -> pd.DataFrame:
                 cmap = {v: canonical_binomial_species(v) for v in uniq}
                 need_norm = any(cmap[v] != v for v in uniq)
                 need_tax = (
-                    columns is None or "species_taxon_id" in columns
+                    not columns or "species_taxon_id" in columns
                 ) and "species_taxon_id" not in rows.columns
                 if need_norm or need_tax:
                     rows = rows.copy()
@@ -2721,20 +2807,17 @@ def _line_expression_rows(path: Path, columns=None) -> pd.DataFrame:
             return rows
     elif state != "absent":
         _warn_about_index(str(path), signature, fingerprint)
-    if state in ("legacy", "inputs_changed"):
-        rows = _composed_rows(str(path), signature, fingerprint)
-    else:
-        rows = _packaged_rows(fingerprint)
-    return rows[list(columns)] if columns else rows
-
-
-def _apply_series_filter(df: pd.DataFrame, col: str, values) -> pd.DataFrame:
-    if values is None or col not in df.columns:
-        return df
-    if isinstance(values, (str, int)):
-        values = [values]
-    wanted = list(values)
-    return df[df[col].isin(wanted)]
+    rows = _filtered_rows(_packaged_rows(fingerprint), filters)
+    if signature is not None and state in ("legacy", "inputs_changed"):
+        plan = _carry_plan(str(path), signature, fingerprint)
+        carried = _read_index(path, columns, filters, carry=plan)
+        if carried is not None and not carried.empty:
+            if columns:
+                requested = [name for name in dict.fromkeys(columns) if name in rows]
+                if requested:
+                    rows, carried = rows[requested], carried[requested]
+            return concat_non_empty([rows, carried], LINE_EXPRESSION_COLUMNS, sort=False)
+    return rows
 
 
 def load_line_expression(
@@ -2771,15 +2854,19 @@ def load_line_expression(
     columns
         Project to a subset of columns.
     """
-    df = _line_expression_rows(line_expression_path())
-
-    df = _apply_series_filter(df, "line_key", line_key)
-    df = _apply_series_filter(df, "gene_name", gene_name)
-    df = _apply_series_filter(df, "gene_id", gene_id)
-    df = _apply_series_filter(df, "transcript_id", transcript_id)
-    df = _apply_series_filter(df, "source_id", source_id)
-    if granularity is not None and "granularity" in df.columns:
-        df = df[df["granularity"] == granularity]
+    filters = {
+        name: [values] if isinstance(values, str) else list(values)
+        for name, values in (
+            ("line_key", line_key),
+            ("gene_name", gene_name),
+            ("gene_id", gene_id),
+            ("transcript_id", transcript_id),
+            ("source_id", source_id),
+            ("granularity", granularity),
+        )
+        if values is not None
+    }
+    df = _line_expression_rows(line_expression_path(), columns, filters)
 
     if columns:
         present = [c for c in columns if c in df.columns]
