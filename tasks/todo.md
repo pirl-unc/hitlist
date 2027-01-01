@@ -3213,3 +3213,114 @@ respectively, including overlapping regression coverage. The endpoint follow-up 
 34 passes on each of pandas 3.0.0 and 3.1.2. Writer tests include a file
 added during hashing and an existing lock path. The publishing gate also runs both
 test phases and verifies the public distributions.
+
+## #1886 · Filter line expression at the Parquet reader
+
+Codex owns the Hitlist side of openvax/topiary#1051. Keep the public filter
+semantics and apply predicates and projections before materialization. Scan
+only provenance columns in batches for the registry and stale-index warnings.
+Verify current, legacy, stale and missing indexes with synthetic rows, then
+check a projected lookup against the installed index. The initial review found
+both the full cached carry frame and a separate whole-index resolver read.
+
+## #1831 · Verify BigMHC and PRIME training archives
+
+Codex owns download registration and overlap parsing. Check the published
+archives against SHA-256 pins, read only documented training tables, and
+test manifest failure handling and exact membership with distractor members.
+The local archives contain im_train.csv and SuppTables/TableS4.xlsx. The
+published workbook differs from the preprint numbering. Next verify the
+real parsed sets and exercise the release writer.
+
+## #1871 and #1885 · Verify disputed reference records
+
+Codex owns the primary-source check. Require direct line-specific evidence
+for genotype changes and a literal Table S2 match before correcting IEDB
+assay 1898975. Test the affected entry and retain the malformed-row guard
+where evidence is missing. The remaining catalog calls need independent
+evidence before any further changes.
+
+## 2026-12-31 · #1868 · Keep the full observations test shard below 200 MB of temporary writes
+
+Codex owns the test-only change. A single serial or parallel run must stop duplicating
+the installed corpus on disk, preserve every integration assertion and stay below
+1 GB of test temporary writes, targeting less than 200 MB. Prerequisites are the
+existing local corpus for an integration check and a single worker for its build.
+
+- [x] Identify large writes, distinguish live and abandoned temporary files and
+  confirm the scope of the integration shard and existing CI memory checks.
+- [x] Keep one in-memory session frame and group its consumers under xdist. Retire
+  the private fixture cache if no caller remains. Check serial and worker behavior.
+- [x] Round-trip all rows in bounded batches and keep schema and row-count checks.
+  Avoid unnecessary whole-frame slices. Test that the fixture and round trip write
+  no corpus file and that aggregate test scratch use stays bounded.
+- [x] Run formatting, lint, tests and storage checks in isolation. Measure the
+  full-observations shard if memory permits and record any limits. Apply the test
+  changes without overwriting edits in the active checkout.
+
+- [x] Replan after the unit scan showed 130,973,436 bytes retained by 16
+  SQLite fixture users. Share the immutable input on one worker, give the
+  corruption test its own copy and remeasure all 16 cases independently.
+
+- [x] Protect future fixture changes with a POSIX per-file limit below 1 GB.
+  Keep tighter inherited limits and restore the runner's limits on teardown.
+  Verify on tiny files and distinguish the limit from cumulative writes.
+
+- [x] The download notice test used the production file size floor to write
+  50 MB of filler. Use a one-byte test floor, retain the notice assertion and
+  run the complete preflight module.
+
+- [x] The resolver module rebuilt the same 2,527,104-byte index 28 times.
+  Share an explicitly located read-only fixture, isolate per-test overrides and
+  rerun the resolver cases on the active branch.
+
+Follow-up to
+[issue #1868](https://github.com/pirl-unc/hitlist/issues/1868).
+
+### Review
+
+Removed the 9,145,885,386-byte Arrow copy and the second on-disk Parquet
+export. The full frame stays resident in one worker, so keep the wrapper's
+memory preflight. The remaining path-based replay checks its compressed
+extract against a 180 MB ceiling before writing. The macOS/Linux file size
+limit is 950 MB per file. It preserves tighter limits and restores them
+on teardown.
+
+Formatting and lint passed. The 82 focused tests on the active checkout
+passed, including the two-worker fixture probe, 16 registry cases, 22
+download tests and 28 resolver cases. The isolated temporary directory
+peaked at 17,093,075 bytes when sampled and was empty after exit. A
+synthetic frame with 9,145,886 rows of repeated 1,000-byte values exercised
+the fixture and Parquet batches with zero scratch files. Neither measurement
+establishes cumulative disk writes for the complete suite.
+
+The single-worker unit run started before the last fixture reductions and
+retention change. Its sampled peak was 542,796,130 bytes. It had 5,839 passes
+and one metadata mismatch after the shared checkout changed version. After
+refreshing local package metadata, the failed case passed both directly
+and via `./test.sh`. The integration wrapper found 3.06 GiB available
+against a 24 GiB requirement. The full installed corpus still needs a
+measurement on a host with sufficient memory using
+`TEST_SH_MAX=1 ./test.sh --integration-only --integration-shard=full_observations`.
+
+### 2027-01-01 · Verification on the current base
+
+Ported the #1868 tests from the concurrent checkout into an isolated worktree.
+The local integration wrapper admitted no worker with 3.27 GiB available and
+24 GiB required. Check the hosted full-observations job for the on-disk cost.
+
+- #1886 passed the installed stale-index check for HeLa, K562 and A375. Both
+  projections matched direct reads (57,573 gene rows, 681,564 transcript rows).
+- #1831 and [#1887](https://github.com/pirl-unc/hitlist/issues/1887) passed
+  archive checks. BigMHC has 5,975 distinct training peptides. PRIME has
+  63,494. The [PMC workbook](https://pmc-oa-opendata.s3.amazonaws.com/PMC9811684.1/mmc6.xlsx)
+  and the archived Table S4 have identical bytes. All five sources loaded.
+- #1885 verified against [Mohan et al.](https://doi.org/10.1084/jem.20111502),
+  supplementary page S1, Table S2, Nested B:12–20 K20. The exact-match review
+  restores one measurement and keeps the original source data intact.
+- #1871 updated only SK-MEL-30 using [PMID 40154482](https://pmc.ncbi.nlm.nih.gov/articles/PMC12074880/).
+  HCT-15 in [PMID 33537174](https://pmc.ncbi.nlm.nih.gov/articles/PMC7833734/)
+  reuses TRON data. The 26 outstanding calls need independent confirmation.
+
+Formatting, lint and 151 focused tests passed. The additional mixed projection
+test passed with all three index states. Next verify the full suite and release.

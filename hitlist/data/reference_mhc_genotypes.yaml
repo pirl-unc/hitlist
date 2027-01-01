@@ -2145,13 +2145,16 @@ cell_lines:
     - HLA-B*08:01
     - HLA-B*44:02
     - HLA-C*05:01
-    - HLA-C*07:06
+    - HLA-C*07:01
     class_ii_alleles: []
     mhc_null_class_i: false
-    typing_method: rnaseq_hla_typing
-    typing_confidence: medium
-    evidence_reference: Human cell line SK-MEL-30 (Cellosaurus CVCL_0039, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    typing_method: molecular_sbt
+    typing_confidence: high
+    evidence_reference: >-
+      SK-Mel-30 (DSMZ ACC-151, Cellosaurus CVCL_0039). PMID 40154482, STAR Methods,
+      cell lines and HLA typing, reports C*07:01 and C*05:01 with concordant A and B
+      calls. GenDx MX6-1 DNA typing, NGSengine 2.13, IPD-IMGT/HLA 3.33.0, manual
+      review. Supersedes the C*07:06 RNA call from PMID 26589293 (#1871).
   WM115:
     species: Homo sapiens
     cvcl: CVCL_0040

@@ -125,6 +125,14 @@ def test_issue_1818_benchmark_lines_upgrades_b2m_null_and_murine():
     # All 7 #1818 lines
     expected_ci = {
         "COLO829": ("HLA-A*01:01", "HLA-B*08:01", "HLA-B*40:02", "HLA-C*03:04", "HLA-C*07:01"),
+        "SKMEL30": (
+            "HLA-A*01:01",
+            "HLA-A*02:01",
+            "HLA-B*08:01",
+            "HLA-B*44:02",
+            "HLA-C*05:01",
+            "HLA-C*07:01",
+        ),
         "COLO 829": ("HLA-A*01:01", "HLA-B*08:01", "HLA-B*40:02", "HLA-C*03:04", "HLA-C*07:01"),
         "HCC1395": ("HLA-A*29:02", "HLA-B*08:01", "HLA-B*45:01", "HLA-C*06:02", "HLA-C*07:01"),
         "HepG2": (

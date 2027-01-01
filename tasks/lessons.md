@@ -724,3 +724,27 @@ queryable rather than replacing them with inferred values.
   1. Every `hitlist qc` subcommand should emit a flat, pipeable CSV (matching the rest of `hitlist qc`) directly from real data — never invent throwaway splits or emit ceremonial JSON gate reports.
   2. Never add standalone `evidence_revisions/*.json` sidecar "contract" files when a 10-line Python constant tuple or existing YAML registry (`pmid_overrides.yaml`, `specimen_lineage.yaml`, `species_contexts.yaml`, `supplementary.yaml`) already expresses the data.
   3. Keep related primitives in one cohesive module (e.g. `hitlist/split_audit.py` owns split assignment, overlap auditing, and export diffing) instead of spawning wrapper modules and extra top-level `hitlist/__init__.py` exports.
+
+### 2026-12-31 · pytest · Full-corpus temporary writes
+
+The session fixture spilled an 8.5 GiB Arrow copy into retained pytest storage even
+for a single worker. Budget disk and memory together. Keep full-corpus assertions
+on one worker, use bounded in-memory serialization checks, and measure temporary
+writes when a test fixture grows. Target less than 200 MB and keep the test run
+below 1 GB. See [#1868](https://github.com/pirl-unc/hitlist/issues/1868).
+
+### 2027-01-01 · Line expression · Projected lookups expanded a whole index
+
+The stale-index cache retained every downloaded expression row and the resolver
+read 70.8 million pairs to determine source availability. Reduce provenance in
+batches, cache the distinct pairs and push each value lookup into Parquet. A
+gene-name predicate must still admit blank names for the current symbol map.
+See [#1886](https://github.com/pirl-unc/hitlist/issues/1886) and the projected
+lookup regressions in [test_line_expression.py](../tests/test_line_expression.py).
+
+### 2027-01-01 · Training overlaps · Published and preprint table numbers differ
+
+A preprint member name and a plain header fixture missed the published PRIME
+workbook's title row. Verify member, header and distinct peptide count against
+the deposited table. Include benchmark and validation distractors in the fixture.
+See [#1887](https://github.com/pirl-unc/hitlist/issues/1887).
