@@ -748,3 +748,13 @@ A preprint member name and a plain header fixture missed the published PRIME
 workbook's title row. Verify member, header and distinct peptide count against
 the deposited table. Include benchmark and validation distractors in the fixture.
 See [#1887](https://github.com/pirl-unc/hitlist/issues/1887).
+
+### 2027-01-01 · Cell-line typing · Reused calls appeared independently verified
+
+HCT-15 molecular typing resolved C*07 at one field. A later paper reused the
+TRON RNA-based subtype, while the catalog credited molecular typing for the
+entire genotype. Trace each disputed allele to the original method and the
+positions that distinguish the alternatives. Retain reported labels and keep
+unresolved calls out of automatic full-genotype recovery. See
+[#1871](https://github.com/pirl-unc/hitlist/issues/1871) and the
+[reference and recovery tests](../tests/test_cell_line_hla_and_expression_audit_1818.py).

@@ -864,17 +864,21 @@ cell_lines:
     - HLA-B*35:01
     - HLA-C*04:01
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles:
     - HLA-DQB1*05:03
     - HLA-DPB1*01:01
     - HLA-DPB1*04:01
     mhc_null_class_i: false
-    evidence_reference: Colorectal adenocarcinoma cell line HCT-15 (CVCL_0292); HLA-I verified in PMID
-      33537174; HLA-II 4-digit alleles verified in Cellosaurus CVCL_0292 (PubMed 15748285, 26589293; DRB1*03/14
-      and DQB1*02 are 2-digit only in PubMed 15748285).
+    evidence_reference: >-
+      Cellosaurus CVCL_0292 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). PMID 33537174
+      reuses TRON typing. PMID 15748285 resolves HLA-C only to C*04 and C*07. Its molecular class II
+      typing supports DQB1*05:03 and DPB1*01:01,04:01. DRB1*03,14 and DQB1*02 are one-field results.
+      C*07:06 versus C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
     cvcl: CVCL_0292
-    typing_method: molecular_sbt
-    typing_confidence: high
+    typing_method: literature_curated
+    typing_confidence: medium
   MDA-MB-468:
     species: Homo sapiens
     synonyms:
@@ -4229,11 +4233,15 @@ cell_lines:
     - HLA-A*01:01
     - HLA-B*08:01
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line OE33 (Cellosaurus CVCL_0471, CC BY 4.0); verified HLA typing (PubMed=26589293).
+    evidence_reference: >-
+      Cellosaurus CVCL_0471 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   OVCA433:
     species: Homo sapiens
     cvcl: CVCL_0475
@@ -4519,12 +4527,16 @@ cell_lines:
     - HLA-B*18:01
     - HLA-B*49:01
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing_multi_study
-    typing_confidence: high
-    evidence_reference: Human cell line SK-N-SH (Cellosaurus CVCL_0531, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    typing_confidence: medium
+    evidence_reference: >-
+      Cellosaurus CVCL_0531 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 25960936 and 26589293).
+      The SKNSH OptiType entry in PMID 41312385, Table S1.1, row 240 reports C*07:01. C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   SK-OV-3:
     species: Homo sapiens
     cvcl: CVCL_0532
@@ -5525,12 +5537,15 @@ cell_lines:
     - HLA-A*01:01
     - HLA-B*08:01
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line Hs 940.T (Cellosaurus CVCL_1038, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    evidence_reference: >-
+      Cellosaurus CVCL_1038 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   Hs 944.T:
     species: Homo sapiens
     cvcl: CVCL_1040
@@ -6070,15 +6085,19 @@ cell_lines:
     - HLA-B*49:01
     - HLA-C*04:01
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles:
     - HLA-DQA1*01:01/DQB1*05:03
     - HLA-DRB1*01:01
     - HLA-DRB1*14:01
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing_multi_study
-    typing_confidence: high
-    evidence_reference: Human cell line BL-41 (Cellosaurus CVCL_1087, CC BY 4.0); verified HLA typing
-      (PubMed=26589293; PubMed=25960936).
+    typing_confidence: medium
+    evidence_reference: >-
+      Cellosaurus CVCL_1087 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). PMID 25960936
+      reports C*07:01 and A*11:01,32:01. PMID 26589293 reports C*07:06 and A*32:01 alone. C*07:06
+      versus C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   BL-70:
     species: Homo sapiens
     cvcl: CVCL_1088
@@ -6865,12 +6884,15 @@ cell_lines:
     - HLA-B*37:04
     - HLA-B*58:05
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing_multi_study
-    typing_confidence: high
-    evidence_reference: Human cell line COR-L88 (Cellosaurus CVCL_1141, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    typing_confidence: medium
+    evidence_reference: >-
+      Cellosaurus CVCL_1141 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 25960936 and 26589293).
+      C*07:06 versus C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   CPC-N:
     species: Homo sapiens
     cvcl: CVCL_1146
@@ -7488,12 +7510,15 @@ cell_lines:
     - HLA-B*07:02
     - HLA-B*08:01
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line G-402 (Cellosaurus CVCL_1221, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    evidence_reference: >-
+      Cellosaurus CVCL_1221 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   GA-10:
     species: Homo sapiens
     cvcl: CVCL_1222
@@ -9130,12 +9155,15 @@ cell_lines:
     - HLA-B*27:05
     - HLA-C*02:02
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line LS1034 (Cellosaurus CVCL_1382, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    evidence_reference: >-
+      Cellosaurus CVCL_1382 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   LS123:
     species: Homo sapiens
     cvcl: CVCL_1383
@@ -9171,12 +9199,15 @@ cell_lines:
     - HLA-B*56:01
     - HLA-C*01:02
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line LS411N (Cellosaurus CVCL_1385, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    evidence_reference: >-
+      Cellosaurus CVCL_1385 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   Lu-65:
     species: Homo sapiens
     cvcl: CVCL_1392
@@ -9540,12 +9571,15 @@ cell_lines:
     - HLA-B*55:01
     - HLA-C*03:03
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line MOLT-13 (Cellosaurus CVCL_1422, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    evidence_reference: >-
+      Cellosaurus CVCL_1422 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   MOLT-16:
     species: Homo sapiens
     cvcl: CVCL_1424
@@ -10231,12 +10265,15 @@ cell_lines:
     - HLA-B*07:02
     - HLA-B*08:01
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line NCI-H1703 (Cellosaurus CVCL_1490, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    evidence_reference: >-
+      Cellosaurus CVCL_1490 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   NCI-H1734:
     species: Homo sapiens
     cvcl: CVCL_1491
@@ -10591,12 +10628,15 @@ cell_lines:
     - HLA-B*07:02
     - HLA-B*08:01
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line NCI-H2023 (Cellosaurus CVCL_1515, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    evidence_reference: >-
+      Cellosaurus CVCL_1515 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   NCI-H2029:
     species: Homo sapiens
     cvcl: CVCL_1516
@@ -11475,12 +11515,15 @@ cell_lines:
     - HLA-A*03:01
     - HLA-B*08:01
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line NCI-H596 (Cellosaurus CVCL_1571, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    evidence_reference: >-
+      Cellosaurus CVCL_1571 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   NCI-H647:
     species: Homo sapiens
     cvcl: CVCL_1574
@@ -11704,12 +11747,15 @@ cell_lines:
     - HLA-A*01:01
     - HLA-B*08:01
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line NCI-H820 (Cellosaurus CVCL_1592, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    evidence_reference: >-
+      Cellosaurus CVCL_1592 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   NCI-H838:
     species: Homo sapiens
     cvcl: CVCL_1594
@@ -12376,12 +12422,15 @@ cell_lines:
     - HLA-B*44:02
     - HLA-C*05:01
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line PF-382 (Cellosaurus CVCL_1641, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    evidence_reference: >-
+      Cellosaurus CVCL_1641 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   PSN1:
     species: Homo sapiens
     cvcl: CVCL_1644
@@ -13323,12 +13372,15 @@ cell_lines:
     - HLA-B*44:02
     - HLA-C*05:01
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line SW1463 (Cellosaurus CVCL_1718, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    evidence_reference: >-
+      Cellosaurus CVCL_1718 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   SW1573:
     species: Homo sapiens
     cvcl: CVCL_1720
@@ -13417,11 +13469,15 @@ cell_lines:
     - HLA-B*44:02
     - HLA-C*05:01
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line SW48 (Cellosaurus CVCL_1724, CC BY 4.0); verified HLA typing (PubMed=26589293).
+    evidence_reference: >-
+      Cellosaurus CVCL_1724 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   SW780:
     species: Homo sapiens
     cvcl: CVCL_1728
@@ -13974,12 +14030,15 @@ cell_lines:
     - HLA-B*18:01
     - HLA-C*04:01
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line VMRC-RCW (Cellosaurus CVCL_1790, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    evidence_reference: >-
+      Cellosaurus CVCL_1790 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   VMRC-RCZ:
     species: Homo sapiens
     cvcl: CVCL_1791
@@ -15613,12 +15672,17 @@ cell_lines:
     - HLA-B*40:01
     - HLA-C*03:04
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing_multi_study
-    typing_confidence: high
-    evidence_reference: Human cell line JIMT-1 (Cellosaurus CVCL_2077, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    typing_confidence: medium
+    evidence_reference: >-
+      Cellosaurus CVCL_2077 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 25960936 and 26589293).
+      DSMZCellDive HLA typing by arcasHLA reports C*07:01:01 (PMID 35949917). The recorded B*40:01
+      agrees with DSMZCellDive and PMID 26589293. PMID 25960936 lists B*35:08 instead. C*07:06
+      versus C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   JJN-3:
     species: Homo sapiens
     cvcl: CVCL_2078
@@ -16495,12 +16559,15 @@ cell_lines:
     - HLA-B*44:02
     - HLA-C*01:02
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line BICR 10 (Cellosaurus CVCL_2307, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    evidence_reference: >-
+      Cellosaurus CVCL_2307 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   BICR 16:
     species: Homo sapiens
     cvcl: CVCL_2308
@@ -18656,12 +18723,15 @@ cell_lines:
     - HLA-B*44:05
     - HLA-C*02:02
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line T1-73 (Cellosaurus CVCL_3605, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    evidence_reference: >-
+      Cellosaurus CVCL_3605 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   Toledo:
     species: Homo sapiens
     cvcl: CVCL_3611
@@ -19601,12 +19671,15 @@ cell_lines:
     - HLA-B*44:03
     - HLA-C*07:06
     - HLA-C*08:01
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line SNU-489 (Cellosaurus CVCL_5069, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    evidence_reference: >-
+      Cellosaurus CVCL_5069 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   SNU-503:
     species: Homo sapiens
     cvcl: CVCL_5071
@@ -20812,12 +20885,15 @@ cell_lines:
     - HLA-B*51:01
     - HLA-C*07:06
     - HLA-C*12:03
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line 253J-BV (Cellosaurus CVCL_7937, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    evidence_reference: >-
+      Cellosaurus CVCL_7937 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   KMCH-1:
     species: Homo sapiens
     cvcl: CVCL_7970
@@ -21321,12 +21397,15 @@ cell_lines:
     - HLA-B*49:01
     - HLA-C*02:02
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line NCI-H2596 (Cellosaurus CVCL_A546, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    evidence_reference: >-
+      Cellosaurus CVCL_A546 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   NCI-H854:
     species: Homo sapiens
     cvcl: CVCL_A584
@@ -21853,12 +21932,16 @@ cell_lines:
     - HLA-B*44:05
     - HLA-C*02:02
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line Z-138 (Cellosaurus CVCL_B077, CC BY 4.0); verified HLA typing
-      (PubMed=25960936).
+    evidence_reference: >-
+      Cellosaurus CVCL_B077 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 25960936). PMID 25688540
+      resolves only C*02 and C*07. C*07:06 versus C*07:01 remains unresolved at exons 5 and 6 (PMID
+      22548719, Fig. 1).
   PC-9:
     species: Homo sapiens
     cvcl: CVCL_B260
@@ -31874,12 +31957,15 @@ cell_lines:
     - HLA-B*44:02
     - HLA-C*05:01
     - HLA-C*07:06
+    unresolved_alleles:
+    - HLA-C*07:06
     class_ii_alleles: []
     mhc_null_class_i: false
     typing_method: rnaseq_hla_typing
     typing_confidence: medium
-    evidence_reference: Human cell line NCE-G 44 (Cellosaurus CVCL_N727, CC BY 4.0); verified HLA typing
-      (PubMed=26589293).
+    evidence_reference: >-
+      Cellosaurus CVCL_N727 (CC BY 4.0) reports C*07:06 from seq2HLA (PMID 26589293). C*07:06 versus
+      C*07:01 remains unresolved at exons 5 and 6 (PMID 22548719, Fig. 1).
   NCE-G 59:
     species: Homo sapiens
     cvcl: CVCL_N729

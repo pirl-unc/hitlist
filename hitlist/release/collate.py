@@ -918,20 +918,21 @@ def _fallback_cell_line_mhc_alleles(
     )
     if match is None or not match.alleles:
         return ""
-    ref_alleles = list(match.alleles)
+    ref_alleles = match.reported_alleles
     raw_toks = [
         tok.strip()
         for tok in re.split(r"[;,|\n]+", raw_allele_set or "")
         if tok.strip() and tok.strip().lower() not in _GENERIC_MHC_TOKENS
     ]
     if not raw_toks:
-        return ";".join(ref_alleles)
+        # A partial reference cannot establish the complete untyped sample genotype.
+        return "" if match.unresolved_alleles else ";".join(ref_alleles)
     if all(_TWO_DIGIT_ALLELE_RE.match(t) for t in raw_toks):
         matched: list[str] = []
         for t in raw_toks:
             prefix = f"{t.upper()}:"
             hits = [a for a in ref_alleles if a.upper().startswith(prefix)]
-            if not hits:
+            if not hits or set(match.unresolved_alleles).intersection(hits):
                 return ""
             for h in hits:
                 if h not in matched:
@@ -946,7 +947,7 @@ def _fallback_cell_line_mhc_alleles(
                 for a in ref_alleles
                 if "/" in a and a.upper().split("/", 1)[1].removeprefix("HLA-") == beta_short
             ]
-            if not hits:
+            if not hits or set(match.unresolved_alleles).intersection(hits):
                 return ""
             for h in hits:
                 if h not in matched_pairs:

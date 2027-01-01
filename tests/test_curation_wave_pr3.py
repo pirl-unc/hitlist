@@ -49,7 +49,18 @@ def test_new_reference_cell_line_genotypes(cell_name, mhc_class, expected_name, 
     match = mhc_genotypes.lookup_cell_line_genotype(cell_name, mhc_class=mhc_class)
     assert match is not None
     assert match.name == expected_name
-    assert expected_subset <= set(match.alleles)
+    assert expected_subset <= set(match.reported_alleles)
+    if expected_name == "HCT-15":
+        assert match.unresolved_alleles == ("HLA-C*07:06",)
+        assert set(match.alleles) == {
+            "HLA-A*02:01",
+            "HLA-A*24:02",
+            "HLA-B*08:01",
+            "HLA-B*35:01",
+            "HLA-C*04:01",
+        }
+    else:
+        assert expected_subset <= set(match.alleles)
 
 
 def test_mou_dq_restriction_narrows_to_single_heterodimer():

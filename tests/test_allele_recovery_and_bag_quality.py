@@ -787,3 +787,17 @@ def test_predicted_restriction_review_edge_cases_1068():
     assert ann.loc[1, "mhc_allele_set"] == "HLA-A*02:01"
     assert ann.loc[1, "mhc_allele_provenance"] == "exact"
     assert bool(ann.loc[1, "is_predicted_restriction"]) is False
+
+
+def test_bundle_recovery_excludes_unresolved_c07_only_when_relevant():
+    obs = pd.DataFrame(
+        {
+            "cell_line_name": ["HCT-15"] * 4,
+            "mhc_class": ["I"] * 4,
+            "mhc_restriction": ["", "HLA-C", "HLA-A", ""],
+            "host_mhc_types": ["", "", "", "HLA-C*07:06"],
+            "mhc_allele_set": [""] * 4,
+        }
+    )
+    out = mhc_genotypes.recover_bundle_allele_sets(obs)
+    assert list(out["mhc_allele_set"]) == ["", "", "HLA-A*02:01;HLA-A*24:02", "HLA-C*07:06"]
