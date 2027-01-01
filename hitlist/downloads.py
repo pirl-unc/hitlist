@@ -1130,7 +1130,7 @@ FETCHABLE_DATASETS: dict[str, dict[str, Any]] = {
         "filename": "training_set_overlap/bigmhc-datasets.zip",
         "description": "BigMHC training and evaluation data (Albert et al., PMID 37829001)",
         "usage": "Optional training_set_overlap flagging from im_train.csv only (#1831).",
-        "terms": "https://data.mendeley.com/datasets/dvmz6pkzvb/2",
+        "terms": "https://data.mendeley.com/datasets/dvmz6pkzvb/4",
         "min_size_bytes": 100_000_000,
         "expected_size": 144_274_974,
         "expected_sha256": "0d152a452756cf2e0014ffced6afc25118e7c11cf1f626b26e49f50f79edffaa",
