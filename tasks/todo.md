@@ -3324,3 +3324,17 @@ The local integration wrapper admitted no worker with 3.27 GiB available and
 
 Formatting, lint and 151 focused tests passed. The additional mixed projection
 test passed with all three index states. Next verify the full suite and release.
+
+[PR #1888](https://github.com/pirl-unc/hitlist/pull/1888) carries this work.
+The [full-observations CI run](https://github.com/pirl-unc/hitlist/actions/runs/53157675364/job/164610877879)
+at 750bcee passed 31 tests and skipped one because this corpus has no
+splenocyte rows. Both the resolved-study replay and all-column Parquet
+round trip passed. GNU time recorded 68,528 output blocks on Linux, about
+35 MB of filesystem output across the test process. This is a process-wide
+measurement, including coverage writes. The separate 950 MB file limit is
+a safeguard against a single large file.
+
+[The genotype audit](https://github.com/pirl-unc/hitlist/issues/1871#issuecomment-8284224901)
+records additional conflicting arcasHLA and OptiType results for JIMT-1
+and SK-N-SH, respectively. Keep their deposited calls pending evidence
+resolving exons 5 and 6.
