@@ -1,5 +1,15 @@
 # Active Hitlist Tasks
 
+## #1883: Fix v23 Release Integrity Bugs (`2.254.0`, `SCHEMA_VERSION = 13`)
+
+- **Owner**: Antigravity / Hitlist maintainers
+- **Goal**: Resolve all 6 data-integrity and release-builder bugs found in the live `v23` audit: auto-discover cached `prospect_ptms_irt` in `build_release()`, filter `non_peptidic` and `discontinuous_peptide` ligands out of linear-peptide fact tables, fix mixed-case/hyphenated/ambiguous-residue IEDB PTM parsing (`NAc`, `D-AA`, `HYL-GAL`, `HYL-GLYC`, `X`), enforce canonical `receptor_assays.receptor_family`, non-empty `antigen_origin`, non-empty `samples.delivery_mode`, and frozen `samples.specimen_context` (removing raw VDJdb `tissue:*` typos), and add conservative `reference_mhc_genotypes.yaml` fallback rescuing `GR` and Class II EBV-LCLs (`CD165`/`CM467`/`GD149`/`PD42`/`RA957`, beta-only `C1R` DQ/DP).
+- **Dependencies**: Merged PR `#1882` (`v2.253.0`, `SCHEMA_VERSION = 13`).
+- **Acceptance tests**: `tests/test_release_integrity_bugs_1883.py`, `./format.sh`, `./lint.sh`, `TEST_SH_MAX=1 ./test.sh`, and live verified `~/.hitlist/releases/v23` with `0` split drift vs `v22` (`check_release_split_immutability`).
+- **Status**:
+  - [x] Fix `hitlist/peptide_modifications.py`, `hitlist/release/schema.py`, `hitlist/release/__init__.py`, and `hitlist/release/collate.py`
+  - [ ] Pass `./format.sh`, `./lint.sh`, and `TEST_SH_MAX=1 ./test.sh`, merge PR (`2.254.0`), and rebuild + verify live `~/.hitlist/releases/v23`
+
 ## #1881: Centralized MS Protocol Ontology, Frozen Enums, DIA Physics Axes & Cross-DIA Contrasts (`SCHEMA_VERSION = 13`, 2.253.0)
 
 - **Owner**: Antigravity / Hitlist maintainers
@@ -20,7 +30,7 @@
   - [x] Bump `SCHEMA_VERSION = 13` and wire `collate.py`, `quantitative_ms.py`, `curation.py`, and curated YAML
   - [x] Add `docs/ms-protocol-ontology.md` + update `parquet_schema_dictionary.yaml`, `docs/index.md`, `README.md`
   - [x] Pass `./format.sh`, `./lint.sh`, and `TEST_SH_MAX=1 ./test.sh` (`5,864` passed)
-  - [ ] Open & merge PR (`2.253.0`), build & verify `~/.hitlist/releases/v23`
+  - [x] Merged PR `#1882` (`2.253.0`) and verified live `~/.hitlist/releases/v23` (`0` split drift vs `v22`)
 
 ## #1859: Genotype Catalog Gaps, Class II Pairing Flags & Engineered Host Lookup (2.245.0)
 

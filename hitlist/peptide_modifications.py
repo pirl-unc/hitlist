@@ -53,18 +53,23 @@ CANONICAL_PTM_VALUES: frozenset[str] = frozenset(
 
 # IEDB format: BARE + MOD1(POSITIONS) [+ MOD2(POSITIONS) ...].
 # POSITIONS is one or more "<residue><digits>" separated by commas (with optional whitespace).
+# Modification codes may be mixed-case (e.g. "NAc") or hyphenated (e.g. "D-AA", "HYL-GAL",
+# "HYL-GLYC"), and bare sequences may include ambiguity/non-standard single-letter codes
+# such as X/U/B/Z/O (#1883).
 # Examples in the corpus:
 #   "LQPFPQPQLPY + DEAM(Q8)"
 #   "CLGGLLTMV + MCM(G3,G4,T7,M8)"
 #   "EVLYLKPLAGVYRSLKKQLE + MCM(K6, P7)"
 #   "GILGFVFTL + MCM(F7, A8 )"     # note trailing space inside parens
 #   "ELAGIGILTV + OX(M5) + PHOS(S2)"  # multiple distinct PTM blocks (#1037)
-_MOD_BLOCK_PATTERN = r"[A-Z][A-Z0-9]*\([^)]+\)"
+#   "HQIYPVTQPLAPVHNPISV + NAc(S18)"  # mixed-case IEDB code (#1883)
+#   "IVDQCCTSI + D-AA(C6)"            # hyphenated IEDB code (#1883)
+_MOD_BLOCK_PATTERN = r"[A-Za-z][A-Za-z0-9-]*\([^)]+\)"
 _PTM_RE = re.compile(
-    rf"^(?P<bare>[ACDEFGHIKLMNPQRSTVWY]+)"
+    rf"^(?P<bare>[A-Z]+)"
     rf"(?P<blocks>(?:\s*\+\s*{_MOD_BLOCK_PATTERN})+)\s*$"
 )
-_MOD_BLOCK_RE = re.compile(r"\+\s*(?P<mod>[A-Z][A-Z0-9]*)\((?P<positions>[^)]+)\)")
+_MOD_BLOCK_RE = re.compile(r"\+\s*(?P<mod>[A-Za-z][A-Za-z0-9-]*)\((?P<positions>[^)]+)\)")
 _POS_RE = re.compile(r"([A-Z])\s*(\d+)")
 
 # Mapping from IEDB short codes to ProForma 2.0 monomer names. ProForma
@@ -79,6 +84,7 @@ _PROFORMA_TAG: dict[str, str] = {
     "BIOT": "Biotin",
     "CITR": "Citrullination",
     "CYSTL": "Cysteinyl",
+    "D-AA": "D-AA",
     "DEAM": "Deamidated",
     "DEHY": "Dehydrated",
     "FORM": "Formyl",
@@ -87,6 +93,8 @@ _PROFORMA_TAG: dict[str, str] = {
     "GLUT": "Glutathione",
     "GLYC": "Glycosyl",
     "HYL": "Hydroxyl",
+    "HYL-GAL": "Hex-Hydroxyl",
+    "HYL-GLYC": "Glycosyl-Hydroxyl",
     "HYLGLUCGAL": "Hex(2)Hydroxyl",
     "HYP": "Hydroxyproline",
     "IASA": "IASA",
@@ -96,7 +104,9 @@ _PROFORMA_TAG: dict[str, str] = {
     "METH": "Methyl",
     "MULT": "Multiple",
     "MYRI": "Myristoyl",
+    "NAC": "NAC",
     "NIT": "Nitro",
+    "NLEU": "NLEU",
     "OTH": "Other",
     "OX": "Oxidation",
     "PALM": "Palmitoyl",
@@ -154,7 +164,7 @@ def parse_peptide_modifications(s: str) -> tuple[str, str, bool, str]:
     canonical_parts: list[str] = []
     tags_by_idx: dict[int, list[str]] = {}
     for block in blocks:
-        mod = block.group("mod")
+        mod = block.group("mod").upper()
         positions = _POS_RE.findall(block.group("positions"))
         if not positions:
             return s, "", False, s
@@ -540,7 +550,7 @@ _PEAKS_FLANK_RE = re.compile(r"^[A-Z-]\.(.+)\.[A-Z-]$")
 _LEGACY_NTERM_SITE_RE = re.compile(r"^(?:Nterm|N-term):([A-Za-z0-9_:>+.-]+)$", re.IGNORECASE)
 _LEGACY_CTERM_SITE_RE = re.compile(r"^(?:Cterm|C-term):([A-Za-z0-9_:>+.-]+)$", re.IGNORECASE)
 _LEGACY_RES_SITE_RE = re.compile(r"^([A-Z])(\d+):([A-Za-z0-9_:>+.-]+)$")
-_IEDB_MOD_SITE_RE = re.compile(r"^([A-Z][A-Z0-9]*):([A-Z])(\d+)$")
+_IEDB_MOD_SITE_RE = re.compile(r"^([A-Z][A-Z0-9-]*):([A-Z])(\d+)$")
 _PROFORMA_UNLOC_RE = re.compile(r"^((?:\[[^\]]+\])+)\?(.+)$")
 _PROFORMA_NTERM_RE = re.compile(r"^((?:\[[^\]]+\])+)-(.+)$")
 _PROFORMA_CTERM_RE = re.compile(r"^(.+)-((?:\[[^\]]+\])+)$")
