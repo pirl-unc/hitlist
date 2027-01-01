@@ -918,7 +918,7 @@ def _fallback_cell_line_mhc_alleles(
     )
     if match is None or not match.alleles:
         return ""
-    ref_alleles = list(match.alleles)
+    ref_alleles = match.reported_alleles
     raw_toks = [
         tok.strip()
         for tok in re.split(r"[;,|\n]+", raw_allele_set or "")

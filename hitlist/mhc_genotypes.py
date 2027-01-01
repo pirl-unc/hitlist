@@ -126,9 +126,11 @@ class GenotypeMatch:
     unresolved_alleles: tuple[str, ...] = ()
 
     @property
-    def resolved_alleles(self) -> tuple[str, ...]:
-        """Return reported calls without the disputed subtypes, possibly an incomplete set."""
-        return tuple(a for a in self.alleles if a not in self.unresolved_alleles)
+    def reported_alleles(self) -> tuple[str, ...]:
+        """Return the selected alleles including disputed calls for evidence review."""
+        if not self.unresolved_alleles:
+            return self.alleles
+        return tuple(sorted((*self.alleles, *self.unresolved_alleles)))
 
 
 @dataclass(frozen=True)
@@ -516,9 +518,10 @@ def lookup_cell_line_genotype(
     ``match.alleles`` while still exposing them on
     ``match.unpaired_class_ii_alleles`` (#1859).
 
-    ``match.alleles`` preserves the reported typing, including disputed calls.
+    ``match.alleles`` excludes disputed calls and can be incomplete.
     Check ``match.unresolved_alleles`` before inferring a complete genotype.
-    ``match.resolved_alleles`` gives the remaining, potentially partial set.
+    ``match.reported_alleles`` includes those calls for evidence review,
+    subject to the same class, host and pairing filters.
     """
     if not cell_name:
         return None
@@ -595,7 +598,7 @@ def lookup_cell_line_genotype(
     return GenotypeMatch(
         name=canonical,
         kind="cell_line",
-        alleles=alleles,
+        alleles=tuple(a for a in alleles if a not in unresolved),
         mhc_species=species,
         host_species=species,
         evidence_reference=str(entry.get("evidence_reference", "")),
@@ -743,7 +746,7 @@ def parse_engineered_cell_line(
             )
             if host_match is None:
                 continue
-            endogenous = host_match.resolved_alleles
+            endogenous = host_match.alleles
             effective = tuple(sorted(dict.fromkeys([*endogenous, *introduced])))
             return EngineeredCellLineMatch(
                 raw_name=raw,
@@ -770,8 +773,8 @@ def parse_engineered_cell_line(
             host_name=direct.name,
             host_match=direct,
             introduced_alleles=(),
-            endogenous_alleles=direct.resolved_alleles,
-            effective_alleles=direct.resolved_alleles,
+            endogenous_alleles=direct.alleles,
+            effective_alleles=direct.alleles,
             is_engineered=False,
         )
     return None
@@ -2042,7 +2045,7 @@ def recover_bundle_allele_sets(
                 )
                 if match is not None:
                     filtered = _filter_candidates_by_class_species_restriction(
-                        match.alleles,
+                        match.reported_alleles,
                         mhc_class=m_cls,
                         mhc_species=m_sp,
                         mhc_restriction=filter_rest,

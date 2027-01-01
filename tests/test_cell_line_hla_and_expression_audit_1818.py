@@ -452,9 +452,10 @@ def test_disputed_c07_calls_are_scoped_to_reported_reference_genotypes():
     for name in reviewed:
         match = lookup_cell_line_genotype(name, mhc_class="I")
         assert match is not None, name
-        assert disputed in match.alleles
+        assert disputed not in match.alleles
+        assert set(match.reported_alleles) == set(doc["cell_lines"][name]["class_i_alleles"])
         assert match.unresolved_alleles == (disputed,), name
-        assert set(match.resolved_alleles) == set(match.alleles) - {disputed}
+        assert set(match.alleles) == set(match.reported_alleles) - {disputed}
         assert match.typing_confidence == "medium"
         assert "22548719" in match.evidence_reference
 
@@ -463,11 +464,11 @@ def test_disputed_c07_calls_are_scoped_to_reported_reference_genotypes():
     assert "TRON" in hct.evidence_reference
     hct_ii = lookup_cell_line_genotype("HCT15", mhc_class="II")
     assert hct_ii is not None and not hct_ii.unresolved_alleles
-    assert hct_ii.resolved_alleles == hct_ii.alleles
+    assert hct_ii.reported_alleles == hct_ii.alleles
     for name in ("COLO829", "SKMEL30"):
         supported = lookup_cell_line_genotype(name, mhc_class="I")
         assert supported is not None and not supported.unresolved_alleles
-        assert "HLA-C*07:01" in supported.resolved_alleles
+        assert "HLA-C*07:01" in supported.alleles
 
 
 @pytest.mark.parametrize("invalid", ["HLA-C*07:06", ["HLA-C*07:01"], ["HLA-C*07:06"] * 2])

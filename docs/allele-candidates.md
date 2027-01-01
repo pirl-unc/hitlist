@@ -49,8 +49,8 @@ its sets. Observation artifact version 8 invalidates cached build candidates.
 
 A cell-line name can identify a published HLA genotype even when the typing
 method leaves an allele subtype uncertain. The reference lookup preserves the
-published calls in `alleles`. Check `unresolved_alleles` before treating the
-genotype as complete. The `resolved_alleles` subset excludes flagged calls
+published calls in `reported_alleles`. Check `unresolved_alleles` before treating the
+genotype as complete. The default `alleles` subset excludes flagged calls
 and may omit an entire locus.
 
 ```python
@@ -58,7 +58,9 @@ from hitlist.mhc_genotypes import lookup_cell_line_genotype
 
 line = lookup_cell_line_genotype("HCT-15", mhc_class="I")
 assert line.unresolved_alleles == ("HLA-C*07:06",)
-assert "HLA-C*04:01" in line.resolved_alleles
+assert "HLA-C*07:06" in line.reported_alleles
+assert "HLA-C*07:06" not in line.alleles
+assert "HLA-C*04:01" in line.alleles
 ```
 
 The [Cellosaurus HCT 15 record](https://www.cellosaurus.org/CVCL_0292)

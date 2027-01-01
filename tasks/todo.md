@@ -15,10 +15,16 @@ and avoid substituting one unresolved two-field allele for another.
   unresolved reference. Preserve unrelated classes and direct evidence.
 - [x] Test all catalog entries, aliases, blank and partial typing, class II,
   explicit restrictions and transfectants. All 46 focused checks passed.
-- [ ] Check the existing release and downstream consumers. Run format, lint,
-  unit and hosted integration gates.
-- [ ] Link the PR and verification. Resolve individual calls as evidence
-  covering the discriminating positions becomes available.
+- [x] Check the existing release and downstream consumers. Four v24 records
+  carry the disputed call (BL-41 and HCT-15). An explicit HEK293 transfectant
+  is separate. Topiary 6.74.0 consumes the default allele list, so a warning
+  alone still propagated unsupported calls. Exclude them by default and retain
+  the original calls in `reported_alleles`. All 26 profiles and both confirmed
+  controls passed the downstream check. Formatting and lint passed.
+- [x] [PR #1891](https://github.com/pirl-unc/hitlist/pull/1891) includes the
+  [checks](https://github.com/pirl-unc/hitlist/pull/1891/checks) and draws on
+  [the evidence review](https://github.com/pirl-unc/hitlist/issues/1871#issuecomment-8284224901).
+  Resolve individual calls when independent typing covers the relevant positions.
 
 ## #1883: Fix v23 Release Integrity Bugs (`2.254.0`, `SCHEMA_VERSION = 13`)
 
