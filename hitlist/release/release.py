@@ -32,6 +32,10 @@ import pyarrow as pa
 import pyarrow.compute as _pa_compute
 import pyarrow.parquet as pq
 
+from .ms_ontology import (
+    MS_ACQUISITION_PARADIGM_VALUES,
+    acquisition_scheme_to_paradigm,
+)
 from .schema import (
     FORMAT_NAME,
     OPTIONAL_TABLES,
@@ -456,6 +460,7 @@ class HitlistRelease:
         exclude_dataset_ids: Sequence[str] | None = None,
         mhc_classes: Sequence[str] | None = None,
         ms_scopes: Sequence[str] | None = None,
+        ms_acquisition_paradigms: Sequence[str] | None = None,
         monoallelic_only: bool | None = None,
         exclude_predicted_restriction: bool = False,
         allele_set_completeness: Sequence[str] | None = None,
@@ -522,6 +527,28 @@ class HitlistRelease:
                 pc.is_in(
                     s.column("ms_scope"), value_set=pa.array(list(ms_scopes), type=pa.string())
                 ),
+            )
+        if ms_acquisition_paradigms is not None:
+            want_p = [str(p) for p in ms_acquisition_paradigms]
+            bad_p = sorted(set(want_p) - (MS_ACQUISITION_PARADIGM_VALUES | {""}))
+            if bad_p:
+                raise ValueError(
+                    f"Unknown ms_acquisition_paradigms value(s): {bad_p}; "
+                    f"expected subset of {sorted(MS_ACQUISITION_PARADIGM_VALUES)}"
+                )
+            if "ms_acquisition_paradigm" in s.column_names:
+                p_col = s.column("ms_acquisition_paradigm")
+            else:
+                p_col = pa.array(
+                    [
+                        acquisition_scheme_to_paradigm(v)
+                        for v in s.column("ms_acquisition_scheme").to_pylist()
+                    ],
+                    type=pa.string(),
+                )
+            mask = pc.and_(
+                mask,
+                pc.is_in(p_col, value_set=pa.array(want_p, type=pa.string())),
             )
         if monoallelic_only is not None:
             mask = pc.and_(mask, pc.equal(s.column("is_monoallelic"), bool(monoallelic_only)))

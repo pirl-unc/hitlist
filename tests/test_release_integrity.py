@@ -219,7 +219,7 @@ def test_replace_verified_older_schema_version_and_preflight_1775(tmp_path):
     info["files"].pop("structural_registers.parquet")
     manifest_path.write_text(json.dumps(info, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     upgraded_v7 = write_release(root, _sample_v2_tables())
-    assert upgraded_v7["schema_version"] == 12
+    assert upgraded_v7["schema_version"] == 13
     assert (root / "structural_registers.parquet").is_file()
 
     # Tampered prior-schema release must still be rejected during hash verification.
@@ -254,7 +254,7 @@ def test_verify_release_rejects_detected_ms_row_on_unobserved_sample_1855(tmp_pa
     tables = _sample_v2_tables()
     s_tbl = tables["samples.parquet"]
     tables["samples.parquet"] = replace_column(
-        s_tbl, "ms_id_evidence", ["unobserved"] * s_tbl.num_rows
+        s_tbl, "ms_id_evidence", ["unobserved", "unobserved", "unobserved", ""]
     )
     with pytest.raises(ValueError, match="ms_id_evidence='unobserved'"):
         write_release(tmp_path / "bad_unobs_release", tables)

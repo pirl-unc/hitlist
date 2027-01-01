@@ -1,5 +1,27 @@
 # Active Hitlist Tasks
 
+## #1881: Centralized MS Protocol Ontology, Frozen Enums, DIA Physics Axes & Cross-DIA Contrasts (`SCHEMA_VERSION = 13`, 2.253.0)
+
+- **Owner**: Antigravity / Hitlist maintainers
+- **Goal**: Replace scattered MS vocabularies, normalizers, and brittle acquisition-scheme special cases with a single declarative source of truth (`hitlist/release/ms_ontology.py`), freeze and validate every MS covariate enum in `SCHEMA_VERSION = 13`, separate conflated DIA quantification-ion, isolation-window, spectral-library provenance, and post-search binding-filter physics axes, generalize `dia_vs_dda` and `dia_search_mode` paired contrasts in `paired_comparisons.parquet`, and document the ontology thoroughly.
+- **Dependencies**: Merged PR `#1880` (`v2.252.0`, `SCHEMA_VERSION = 12`).
+- **Approach**:
+  1. Create `hitlist/release/ms_ontology.py` as a zero-circular-dependency leaf module owning all frozen `MS_*_VALUES` enums, `MS_ACQUISITION_SCHEME_TO_PARADIGM`, `MS_SAMPLE_FIELD_SPECS`, pure classifiers (`classify_instrument_family`, `classify_ion_mobility_mode`, `classify_alkylation_state`, `classify_search_engine_family`), table-driven `normalize_ms_*()` helpers, `normalize_ms_protocol()`, `overlay_curated_ms_protocol()`, `finalize_sample_ms_protocol()`, and `validate_samples_ms_protocol()`.
+  2. Re-export canonical constants and helpers from `hitlist/release/schema.py`, `hitlist/release/__init__.py`, `hitlist/curation.py`, and `hitlist/training_export.py` (deleting ~360 lines of duplicated normalizers and `_DIA_ACQ_SCHEMES` special cases).
+  3. Bump `SCHEMA_VERSION = 13` with 6 orthogonal columns on `samples.parquet` (`ms_acquisition_paradigm`, `ms_quant_ion_source`, `ms_dia_window_tier`, `ms_dia_window_width_th`, `ms_library_provenance`, `ms_binding_post_filter`) and `"dia_search_mode"` in `COMPARISON_TYPE_VALUES`; enforce universal MS vs. non-MS scoping in `SampleRegistry.finalize_table()` and `verify_release_dir()` (eliminating stray `""` values on promoted SysteMHC and synthetic-library MS samples).
+  4. Curate primary-source-verified DIA physics & provenance metadata in `hitlist/data/quantitative_ms.yaml` and wire non-breaking `contrast_group_id` pairing on `wahle_2023_imbas_diapasef` (`dia_pasef` vs `dda_pasef`) and `c1r_2023_dia_purcell` (`hybrid` vs `spectral_library` `dia_search_mode`) without altering any `sample_key` or split (`#1879`).
+  5. Deduplicate `_build_v2_paired_comparisons()` via a shared median-centered/presence protocol-contrast helper covering `elution_or_compartment`, paradigm-driven `dia_vs_dda`, and `dia_search_mode`.
+  6. Document the complete ontology in `docs/ms-protocol-ontology.md`, link from `docs/index.md` and `README.md`, and update `hitlist/data/parquet_schema_dictionary.yaml`.
+- **Acceptance tests**:
+  - `tests/test_ms_ontology_and_dia_physics_1881.py`: frozen enum round-trip coverage for every normalizer, paradigm mapping, DIA window width/tier derivation, `verify_release_dir()` rejection of invalid/stray-empty MS values and paradigm/window-width mismatches, `dia_pasef` vs `dda_pasef` and `dia_search_mode` paired contrasts (both quantitative and presence-only), and doc/schema-dictionary parity.
+  - Full `./format.sh`, `./lint.sh`, and `TEST_SH_MAX=1 ./test.sh` green, plus live verified `~/.hitlist/releases/v23` build with 0 split drift vs `v22` (`check_release_split_immutability(v22, v23)`).
+- **Status**:
+  - [x] Implement `hitlist/release/ms_ontology.py` and re-exports / dead-code removal
+  - [x] Bump `SCHEMA_VERSION = 13` and wire `collate.py`, `quantitative_ms.py`, `curation.py`, and curated YAML
+  - [x] Add `docs/ms-protocol-ontology.md` + update `parquet_schema_dictionary.yaml`, `docs/index.md`, `README.md`
+  - [x] Pass `./format.sh`, `./lint.sh`, and `TEST_SH_MAX=1 ./test.sh` (`5,864` passed)
+  - [ ] Open & merge PR (`2.253.0`), build & verify `~/.hitlist/releases/v23`
+
 ## #1859: Genotype Catalog Gaps, Class II Pairing Flags & Engineered Host Lookup (2.245.0)
 
 - **Goal**: Close all three benchmark genotype-catalog gaps for top v18/v19 lines (`GR`, Class II pairing & EBV-LCL backfill, and engineered/monoallelic host lookup for `topiary predict-proteome`).

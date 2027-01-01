@@ -31,6 +31,9 @@ studies:
     prep_protocol: "acid_elution_ip"
     ip_antibody: "W6/32"
     search_engine: "FragPipe 22.0 (MSFragger + DIA-NN)"
+    quant_ion_source: "ms2_fragment"
+    library_provenance: "same_study_ip_dda"
+    binding_post_filter: "none"
     pool_overrides:
       matched_bulk_proteomics:
         processing_pathway: "bulk_proteome"
@@ -40,6 +43,8 @@ studies:
         prep_protocol: "enzymatic_digest"
         ip_antibody: "none"
         search_engine: "FragPipe 22.0 (MSFragger + IonQuant)"
+        quant_ion_source: "ms1_precursor"
+        binding_post_filter: "none"
         contrast_group_id: "shapiro_2025_hap1_apm_ko_bulk"
       whole_cell_digest_protein_inference:
         processing_pathway: "bulk_proteome"
@@ -49,6 +54,8 @@ studies:
         prep_protocol: "enzymatic_digest"
         ip_antibody: "none"
         search_engine: "FragPipe 22.0 (MSFragger + IonQuant)"
+        quant_ion_source: "ms1_precursor"
+        binding_post_filter: "none"
         contrast_group_id: "shapiro_2025_hap1_apm_ko_bulk"
     arm_metadata:
       hap1_wildtype:
@@ -905,6 +912,9 @@ studies:
     ip_antibody: "W6/32"
     search_engine: "Spectronaut 19"
     search_mode: "direct_dia"
+    quant_ion_source: "ms2_fragment"
+    library_provenance: "in_silico_predicted"
+    binding_post_filter: "none"
     pool_overrides:
       matched_bulk_proteomics:
         processing_pathway: "bulk_proteome"
@@ -916,6 +926,8 @@ studies:
         prep_protocol: "enzymatic_digest"
         ip_antibody: "none"
         search_engine: "DIA-NN"
+        quant_ion_source: "ms2_fragment"
+        binding_post_filter: "none"
         contrast_group_id: "a375_2025_erap1_ko_inh_bulk"
     arm_metadata:
       a375_wt:
@@ -2624,6 +2636,9 @@ studies:
     ip_antibody: "W6/32;HB-95"
     search_engine: "PEAKS"
     ms_id_evidence: "msms"
+    quant_ion_source: "ms1_precursor"
+    library_provenance: "same_study_ip_dda"
+    binding_post_filter: "none"
     source_accessions:
       - PXD051490
       - PMC11742953
@@ -3429,6 +3444,8 @@ studies:
     ip_antibody: "W6/32"
     search_engine: "FragPipe 19.1;DIA-NN 1.8.1"
     ms_id_evidence: "msms"
+    library_provenance: "in_silico_predicted"
+    binding_post_filter: "none"
     source_accessions:
       - PMC10765297
       - MSV000092557
@@ -3715,6 +3732,9 @@ studies:
     ip_antibody: "none"
     search_engine: "DIA-NN 2.0"
     rescoring_method: "msbooster"
+    dia_window_width_th: 2.0
+    library_provenance: "same_study_ip_dda"
+    binding_post_filter: "none"
     pool_overrides:
       hla_class_i_elution:
         extraction_method: "whole_cell_ip"
@@ -3741,6 +3761,7 @@ studies:
         search_mode: "spectral_library"
       mhc1_tip_mb46_pdtf_direct_dia:
         search_mode: "direct_dia"
+        library_provenance: "in_silico_predicted"
         rescoring_method: "msbooster"
       mhc1_tip_mb46_pdtf_dda:
         search_mode: "database_search"
@@ -3852,6 +3873,10 @@ studies:
     search_engine: "PEAKS 12.5"
     search_mode: "direct_dia"
     ms_id_evidence: "msms"
+    quant_ion_source: "ms1_precursor"
+    dia_window_width_th: 3.0
+    library_provenance: "in_silico_predicted"
+    binding_post_filter: "none"
     pool_overrides:
       plasma_shla_class_i_elution:
         extraction_method: "biofluid_native"
@@ -3915,6 +3940,9 @@ studies:
     search_engine: "Spectronaut 17.6"
     search_mode: "direct_dia"
     ms_id_evidence: "msms"
+    quant_ion_source: "ms2_fragment"
+    library_provenance: "in_silico_predicted"
+    binding_post_filter: "none"
     source_accessions:
       - PXD057839
       - PMC12391379
@@ -3985,6 +4013,9 @@ studies:
     search_engine: "Spectronaut 17.6"
     search_mode: "direct_dia"
     ms_id_evidence: "msms"
+    quant_ion_source: "ms2_fragment"
+    library_provenance: "in_silico_predicted"
+    binding_post_filter: "none"
     source_accessions:
       - PXD066995
       - PMC13551691
@@ -4048,6 +4079,10 @@ studies:
     search_mode: "direct_dia"
     rescoring_method: "tims2rescore"
     ms_id_evidence: "msms"
+    quant_ion_source: "ms2_fragment"
+    dia_window_tier: "variable"
+    library_provenance: "in_silico_predicted"
+    binding_post_filter: "none"
     source_accessions:
       - PXD063560
       - PMC12687359
@@ -4106,6 +4141,16 @@ studies:
     search_engine: "Skyline;PEAKS"
     search_mode: "spectral_library"
     ms_id_evidence: "msms"
+    dia_window_width_th: 24.0
+    library_provenance: "same_study_ip_dda"
+    binding_post_filter: "none"
+    arm_metadata:
+      jappe2020_a0201_dda:
+        search_mode: "database_search"
+        quant_ion_source: "ms1_precursor"
+      jappe2020_b0702_dda:
+        search_mode: "database_search"
+        quant_ion_source: "ms1_precursor"
     source_accessions:
       - PXD017839
       - PXD017824
@@ -4185,6 +4230,10 @@ studies:
     search_engine: "DIA-NN 1.8.0"
     search_mode: "spectral_library"
     ms_id_evidence: "msms"
+    quant_ion_source: "ms2_fragment"
+    dia_window_width_th: 8.0
+    library_provenance: "same_study_ip_dda"
+    binding_post_filter: "none"
     source_accessions:
       - PXD057919
     organism_name: "Mus musculus"
@@ -4242,8 +4291,16 @@ studies:
     prep_protocol: "acid_elution_ip"
     ip_antibody: "28-14-8S;Y-3"
     search_engine: "Skyline 22.2"
-    search_mode: "spectral_library"
-    ms_id_evidence: "msms"
+    search_mode: "targeted"
+    ms_id_evidence: "targeted_transition"
+    quant_ion_source: "ms2_fragment"
+    library_provenance: "same_study_ip_dda"
+    binding_post_filter: "none"
+    arm_metadata:
+      dc24_mrmhr_swath_ref_37c:
+        search_mode: "spectral_library"
+        ms_id_evidence: "dia_library_match"
+        dia_window_width_th: 8.0
     source_accessions:
       - PXD058188
     organism_name: "Mus musculus"
@@ -4296,6 +4353,9 @@ studies:
     search_engine: "OpenSWATH;PyProphet;TRIC"
     search_mode: "spectral_library"
     ms_id_evidence: "msms"
+    quant_ion_source: "ms2_fragment"
+    library_provenance: "same_study_ip_dda"
+    binding_post_filter: "none"
     source_accessions:
       - PXD024837
       - PXD024809
@@ -4364,6 +4424,33 @@ studies:
     search_engine: "Skyline;Spectronaut;DIA-NN;PEAKS"
     search_mode: "spectral_library"
     ms_id_evidence: "msms"
+    library_provenance: "same_study_ip_dda"
+    binding_post_filter: "none"
+    arm_metadata:
+      c1r2023_a0201_hybrid_diann:
+        search_mode: "hybrid"
+        library_provenance: "hybrid_dda_insilico"
+      c1r2023_a0201_hybrid_peaks:
+        search_mode: "hybrid"
+        library_provenance: "hybrid_dda_insilico"
+      c1r2023_a0201_hybrid_skyline:
+        search_mode: "hybrid"
+        library_provenance: "hybrid_dda_insilico"
+      c1r2023_a0201_hybrid_spectronaut:
+        search_mode: "hybrid"
+        library_provenance: "hybrid_dda_insilico"
+      c1r2023_b5701_hybrid_diann:
+        search_mode: "hybrid"
+        library_provenance: "hybrid_dda_insilico"
+      c1r2023_b5701_hybrid_peaks:
+        search_mode: "hybrid"
+        library_provenance: "hybrid_dda_insilico"
+      c1r2023_b5701_hybrid_skyline:
+        search_mode: "hybrid"
+        library_provenance: "hybrid_dda_insilico"
+      c1r2023_b5701_hybrid_spectronaut:
+        search_mode: "hybrid"
+        library_provenance: "hybrid_dda_insilico"
     source_accessions:
       - PXD034539
       - PMC10060114
@@ -4438,6 +4525,8 @@ studies:
     search_engine: "PEAKS Studio 10.5"
     search_mode: "spectral_library"
     ms_id_evidence: "msms"
+    library_provenance: "same_study_ip_dda"
+    binding_post_filter: "none"
     source_accessions:
       - PXD023581
       - PMC8046741
@@ -4574,6 +4663,32 @@ studies:
     search_engine: "DIA-NN;FragPipe;MSFragger"
     search_mode: "spectral_library"
     ms_id_evidence: "msms"
+    quant_ion_source: "ms2_fragment"
+    dia_window_tier: "variable"
+    library_provenance: "same_study_ip_dda"
+    binding_post_filter: "none"
+    arm_metadata:
+      panc1_2025_dda_0h_1e6:
+        search_mode: "database_search"
+        quant_ion_source: "ms1_precursor"
+      panc1_2025_dda_0h_5e6:
+        search_mode: "database_search"
+        quant_ion_source: "ms1_precursor"
+      panc1_2025_dda_0h_1e7:
+        search_mode: "database_search"
+        quant_ion_source: "ms1_precursor"
+      panc1_2025_dda_72h_1e6:
+        search_mode: "database_search"
+        quant_ion_source: "ms1_precursor"
+      panc1_2025_dda_72h_5e6:
+        search_mode: "database_search"
+        quant_ion_source: "ms1_precursor"
+      panc1_2025_dda_72h_1e7:
+        search_mode: "database_search"
+        quant_ion_source: "ms1_precursor"
+      panc1_2025_brp_library:
+        search_mode: "database_search"
+        quant_ion_source: "unknown"
     source_accessions:
       - PXD054360
       - PXD054417
@@ -4851,6 +4966,10 @@ studies:
     search_engine: "DIA-NN 1.9.2"
     search_mode: "direct_dia"
     ms_id_evidence: "msms"
+    quant_ion_source: "ms2_fragment"
+    dia_window_tier: "variable"
+    library_provenance: "in_silico_predicted"
+    binding_post_filter: "none"
     source_accessions:
       - PXD076608
       - PMC13196390
@@ -4907,6 +5026,9 @@ studies:
     search_engine: "Spectronaut 16.2"
     search_mode: "spectral_library"
     ms_id_evidence: "msms"
+    quant_ion_source: "ms2_fragment"
+    library_provenance: "same_study_ip_dda"
+    binding_post_filter: "none"
     source_accessions:
       - PXD041046
       - PMC10272402
@@ -4966,6 +5088,9 @@ studies:
     search_engine: "Spectronaut 17.6"
     search_mode: "direct_dia"
     ms_id_evidence: "msms"
+    quant_ion_source: "ms2_fragment"
+    library_provenance: "in_silico_predicted"
+    binding_post_filter: "none"
     source_accessions:
       - PXD074199
       - PMC13545375
@@ -5031,6 +5156,8 @@ studies:
     search_engine: "Spectronaut 16"
     search_mode: "direct_dia"
     ms_id_evidence: "msms"
+    library_provenance: "in_silico_predicted"
+    binding_post_filter: "none"
     source_accessions:
       - PXD039584
     organism_name: "Homo sapiens"
@@ -5090,6 +5217,9 @@ studies:
     search_engine: "Spectronaut 19.2"
     search_mode: "spectral_library"
     ms_id_evidence: "msms"
+    quant_ion_source: "ms2_fragment"
+    library_provenance: "pan_allele_public_dda"
+    binding_post_filter: "none"
     source_accessions:
       - PXD058478
       - PMC12225687
@@ -5145,6 +5275,9 @@ studies:
     search_engine: "FragPipe 22.0;DIA-NN"
     search_mode: "spectral_library"
     ms_id_evidence: "msms"
+    quant_ion_source: "ms2_fragment"
+    library_provenance: "hybrid_dda_insilico"
+    binding_post_filter: "none"
     source_accessions:
       - PXD066752
       - PMC12779449
@@ -5203,6 +5336,8 @@ studies:
     search_engine: "FragPipe 22.0;DIA-NN"
     search_mode: "spectral_library"
     ms_id_evidence: "msms"
+    library_provenance: "same_study_ip_dda"
+    binding_post_filter: "none"
     source_accessions:
       - PXD081004
     organism_name: "Homo sapiens"

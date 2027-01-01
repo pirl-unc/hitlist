@@ -45,11 +45,99 @@ import pyarrow as pa
 import pyarrow.compute as _pa_compute
 import pyarrow.parquet as pq
 
+from .ms_ontology import (
+    DDA_ACQUISITION_SCHEMES as DDA_ACQUISITION_SCHEMES,
+)
+from .ms_ontology import (
+    DIA_ACQUISITION_SCHEMES as DIA_ACQUISITION_SCHEMES,
+)
+from .ms_ontology import (
+    MS_ACQUISITION_PARADIGM_VALUES as MS_ACQUISITION_PARADIGM_VALUES,
+)
+from .ms_ontology import (
+    MS_ACQUISITION_SCHEME_TO_PARADIGM as MS_ACQUISITION_SCHEME_TO_PARADIGM,
+)
+from .ms_ontology import (
+    MS_ACQUISITION_SCHEME_VALUES as MS_ACQUISITION_SCHEME_VALUES,
+)
+from .ms_ontology import (
+    MS_ALKYLATION_STATE_VALUES as MS_ALKYLATION_STATE_VALUES,
+)
+from .ms_ontology import (
+    MS_ALKYLATION_TIMING_VALUES as MS_ALKYLATION_TIMING_VALUES,
+)
+from .ms_ontology import (
+    MS_ANALYZER_FAMILY_VALUES as MS_ANALYZER_FAMILY_VALUES,
+)
+from .ms_ontology import (
+    MS_BINDING_POST_FILTER_VALUES as MS_BINDING_POST_FILTER_VALUES,
+)
+from .ms_ontology import (
+    MS_DIA_WINDOW_TIER_VALUES as MS_DIA_WINDOW_TIER_VALUES,
+)
+from .ms_ontology import (
+    MS_FDR_LEVEL_VALUES as MS_FDR_LEVEL_VALUES,
+)
+from .ms_ontology import (
+    MS_FDR_TIER_VALUES as MS_FDR_TIER_VALUES,
+)
+from .ms_ontology import (
+    MS_FRAGMENTATION_MODE_VALUES as MS_FRAGMENTATION_MODE_VALUES,
+)
+from .ms_ontology import (
+    MS_ID_EVIDENCE_VALUES as MS_ID_EVIDENCE_VALUES,
+)
+from .ms_ontology import (
+    MS_ION_MOBILITY_VALUES as MS_ION_MOBILITY_VALUES,
+)
+from .ms_ontology import (
+    MS_LABELING_CHEMISTRY_VALUES as MS_LABELING_CHEMISTRY_VALUES,
+)
+from .ms_ontology import (
+    MS_LIBRARY_PROVENANCE_VALUES as MS_LIBRARY_PROVENANCE_VALUES,
+)
+from .ms_ontology import (
+    MS_PREP_PROTOCOL_VALUES as MS_PREP_PROTOCOL_VALUES,
+)
+from .ms_ontology import (
+    MS_PROTOCOL_COLUMNS as MS_PROTOCOL_COLUMNS,
+)
+from .ms_ontology import (
+    MS_QUANT_ION_SOURCE_VALUES as MS_QUANT_ION_SOURCE_VALUES,
+)
+from .ms_ontology import (
+    MS_REDUCTION_REAGENT_VALUES as MS_REDUCTION_REAGENT_VALUES,
+)
+from .ms_ontology import (
+    MS_RESCORING_METHOD_VALUES as MS_RESCORING_METHOD_VALUES,
+)
+from .ms_ontology import (
+    MS_SAMPLE_FIELD_SPECS as MS_SAMPLE_FIELD_SPECS,
+)
+from .ms_ontology import (
+    MS_SCOPE_VALUES as MS_SCOPE_VALUES,
+)
+from .ms_ontology import (
+    MS_SEARCH_MODE_VALUES as MS_SEARCH_MODE_VALUES,
+)
+from .ms_ontology import (
+    TARGETED_ACQUISITION_SCHEMES as TARGETED_ACQUISITION_SCHEMES,
+)
+from .ms_ontology import (
+    acquisition_scheme_to_paradigm as acquisition_scheme_to_paradigm,
+)
+from .ms_ontology import (
+    derive_ms_dia_window_tier as derive_ms_dia_window_tier,
+)
+from .ms_ontology import (
+    validate_samples_ms_protocol as validate_samples_ms_protocol,
+)
+
 pc: Any = _pa_compute
 
 FORMAT_NAME: str = "hitlist-release-v2"
 ACCEPTED_FORMAT_NAMES: frozenset[str] = frozenset({FORMAT_NAME, "hitlist-release"})
-SCHEMA_VERSION: int = 12
+SCHEMA_VERSION: int = 13
 
 _BASE_DIMENSION_TABLES_V1_TO_V7: tuple[str, ...] = (
     "mhc.parquet",
@@ -144,28 +232,6 @@ ALLELE_SET_COMPLETENESS_VALUES: frozenset[str] = frozenset(
 
 TYPING_RESOLUTION_VALUES: frozenset[str] = frozenset(
     {"single_allele", "multi_allele", "locus_only", "serotype_only", "class_only", ""}
-)
-
-MS_SCOPE_VALUES: frozenset[str] = frozenset(
-    {"mhc_elution", "bulk_shotgun", "synthetic_library", ""}
-)
-
-#: Strictly proteomics mass-spectrometry FDR tiers (empty ``""`` on all non-MS samples, #1786).
-MS_FDR_TIER_VALUES: frozenset[str] = frozenset(
-    {"strict_le_1pct", "moderate_le_5pct", "loose_gt_5pct", "unknown", ""}
-)
-
-#: Strictly proteomics mass-spectrometry FDR levels (empty ``""`` on all non-MS samples, #1786).
-MS_FDR_LEVEL_VALUES: frozenset[str] = frozenset(
-    {"psm", "peptide", "protein", "mixed", "unknown", ""}
-)
-
-#: Post-elution disulfide reduction reagent chemistry (empty ``""`` on non-MS samples, #1792).
-MS_REDUCTION_REAGENT_VALUES: frozenset[str] = frozenset({"tcep", "dtt", "none", "unknown", ""})
-
-#: Cysteine alkylation timing relative to MHC peptide elution (empty ``""`` on non-MS, #1792).
-MS_ALKYLATION_TIMING_VALUES: frozenset[str] = frozenset(
-    {"post_elution", "lysis_only", "none", "unknown", ""}
 )
 
 #: Strict antigen processing and MHC-loading pathway vocabulary (#1786).
@@ -646,6 +712,7 @@ COMPARISON_TYPE_VALUES: frozenset[str] = frozenset(
     {
         "apc_perturbation",
         "dia_vs_dda",
+        "dia_search_mode",
         "dm_editing",
         "dm_editing_kinetics",
         "cytokine_stimulation",
@@ -778,9 +845,10 @@ SAMPLES_SCHEMA: pa.Schema = pa.schema(
         pa.field("cytokines", pa.string(), nullable=False),
         pa.field("perturbation_target", pa.string(), nullable=False),
         pa.field("perturbation_mode", pa.string(), nullable=False),
-        # 10-axis MS protocol + canonical protease
+        # Orthogonal MS protocol ontology + canonical protease (#1881, SCHEMA_VERSION = 13)
         pa.field("ms_scope", pa.string(), nullable=False),
         pa.field("ms_acquisition_scheme", pa.string(), nullable=False),
+        pa.field("ms_acquisition_paradigm", pa.string(), nullable=False),
         pa.field("ms_analyzer_family", pa.string(), nullable=False),
         pa.field("ms_ion_mobility", pa.string(), nullable=False),
         pa.field("ms_fragmentation_mode", pa.string(), nullable=False),
@@ -792,6 +860,11 @@ SAMPLES_SCHEMA: pa.Schema = pa.schema(
         pa.field("ms_search_mode", pa.string(), nullable=False),
         pa.field("ms_rescoring_method", pa.string(), nullable=False),
         pa.field("ms_id_evidence", pa.string(), nullable=False),
+        pa.field("ms_quant_ion_source", pa.string(), nullable=False),
+        pa.field("ms_dia_window_tier", pa.string(), nullable=False),
+        pa.field("ms_dia_window_width_th", pa.float32(), nullable=True),
+        pa.field("ms_library_provenance", pa.string(), nullable=False),
+        pa.field("ms_binding_post_filter", pa.string(), nullable=False),
         pa.field("digestion_enzyme", pa.string(), nullable=False),
         # Physical assay context
         pa.field("assay_preparation", pa.string(), nullable=False),
@@ -2101,9 +2174,7 @@ def verify_release_dir(
                 "mhc_allele_set_completeness",
                 "mhc_typing_resolution",
                 "ms_scope",
-                "ms_id_evidence",
-                "ms_reduction_reagent",
-                "ms_alkylation_timing",
+                *MS_PROTOCOL_COLUMNS,
                 "fdr_tier",
                 "fdr_level",
                 "processing_pathway",
@@ -2116,117 +2187,32 @@ def verify_release_dir(
             ],
         )
         for col_name, allowed in (
+            ("split", SPLIT_VALUES),
             ("mhc_class", MHC_CLASS_VALUES),
+            ("mhc_allele_set_completeness", ALLELE_SET_COMPLETENESS_VALUES),
+            ("mhc_typing_resolution", TYPING_RESOLUTION_VALUES),
             ("source_tissue", ANATOMICAL_TISSUE_VALUES),
             ("organ_system", ORGAN_SYSTEM_VALUES),
             ("disease_category", DISEASE_CATEGORY_VALUES),
             ("perturbation_mode", PERTURBATION_MODE_VALUES),
             ("digestion_enzyme", DIGESTION_ENZYME_VALUES),
+            ("processing_pathway", PROCESSING_PATHWAY_VALUES),
+            ("assay_preparation", ASSAY_PREPARATION_VALUES),
             ("assay_mechanism", ASSAY_MECHANISM_VALUES),
             ("assay_detector", ASSAY_DETECTOR_VALUES),
-            ("ms_reduction_reagent", MS_REDUCTION_REAGENT_VALUES),
-            ("ms_alkylation_timing", MS_ALKYLATION_TIMING_VALUES),
+            ("delivery_mode", DELIVERY_MODE_VALUES),
         ):
             bad_vals = set(pc.unique(samples_tbl.column(col_name)).to_pylist()) - allowed
             if bad_vals:
                 raise ValueError(
                     f"samples.{col_name} contains invalid value(s): {sorted(bad_vals)[:5]}"
                 )
+        validate_samples_ms_protocol(samples_tbl)
         _check_expression_profiles(root, samples_tbl, manifest=manifest)
         sample_ids = np.sort(samples_tbl.column("sample_id").to_numpy(zero_copy_only=False))
         if len(sample_ids) > 1 and bool(np.any(sample_ids[1:] == sample_ids[:-1])):
             raise ValueError("samples.parquet: duplicate sample_id primary keys")
         _check_fk_list_int_column(samples_tbl.column("mhc_ids"), mhc_ids, label="samples.mhc_ids")
-        bad_splits = set(samples_tbl.column("split").to_pylist()) - SPLIT_VALUES
-        if bad_splits:
-            raise ValueError(f"samples.split contains invalid value(s): {sorted(bad_splits)}")
-        bad_comp = (
-            set(pc.unique(samples_tbl.column("mhc_allele_set_completeness")).to_pylist())
-            - ALLELE_SET_COMPLETENESS_VALUES
-        )
-        if bad_comp:
-            raise ValueError(
-                f"samples.mhc_allele_set_completeness contains invalid value(s): {sorted(bad_comp)}"
-            )
-        bad_res = (
-            set(pc.unique(samples_tbl.column("mhc_typing_resolution")).to_pylist())
-            - TYPING_RESOLUTION_VALUES
-        )
-        if bad_res:
-            raise ValueError(
-                f"samples.mhc_typing_resolution contains invalid value(s): {sorted(bad_res)}"
-            )
-        bad_scope = set(pc.unique(samples_tbl.column("ms_scope")).to_pylist()) - MS_SCOPE_VALUES
-        if bad_scope:
-            raise ValueError(f"samples.ms_scope contains invalid value(s): {sorted(bad_scope)}")
-        bad_pw = (
-            set(pc.unique(samples_tbl.column("processing_pathway")).to_pylist())
-            - PROCESSING_PATHWAY_VALUES
-        )
-        if bad_pw:
-            raise ValueError(
-                f"samples.processing_pathway contains invalid value(s): {sorted(bad_pw)}"
-            )
-        bad_prep = (
-            set(pc.unique(samples_tbl.column("assay_preparation")).to_pylist())
-            - ASSAY_PREPARATION_VALUES
-        )
-        if bad_prep:
-            raise ValueError(
-                f"samples.assay_preparation contains invalid value(s): {sorted(bad_prep)}"
-            )
-        bad_deliv = (
-            set(pc.unique(samples_tbl.column("delivery_mode")).to_pylist()) - DELIVERY_MODE_VALUES
-        )
-        if bad_deliv:
-            raise ValueError(
-                f"samples.delivery_mode contains invalid value(s): {sorted(bad_deliv)}"
-            )
-        bad_fdr_tier = (
-            set(pc.unique(samples_tbl.column("fdr_tier")).to_pylist()) - MS_FDR_TIER_VALUES
-        )
-        if bad_fdr_tier:
-            raise ValueError(
-                f"samples.fdr_tier contains invalid non-MS value(s): {sorted(bad_fdr_tier)}"
-            )
-        bad_fdr_level = (
-            set(pc.unique(samples_tbl.column("fdr_level")).to_pylist()) - MS_FDR_LEVEL_VALUES
-        )
-        if bad_fdr_level:
-            raise ValueError(
-                f"samples.fdr_level contains invalid non-MS value(s): {sorted(bad_fdr_level)}"
-            )
-        non_ms_mask = pc.equal(samples_tbl.column("ms_scope"), "")
-        if bool(
-            pc.any(
-                pc.and_(
-                    non_ms_mask,
-                    pc.or_(
-                        pc.not_equal(samples_tbl.column("fdr_tier"), ""),
-                        pc.not_equal(samples_tbl.column("fdr_level"), ""),
-                    ),
-                )
-            ).as_py()
-        ):
-            raise ValueError(
-                "samples.fdr_tier / fdr_level are strictly proteomics MS FDR fields and must "
-                "be empty on non-MS samples (ms_scope == '')"
-            )
-        if bool(
-            pc.any(
-                pc.and_(
-                    non_ms_mask,
-                    pc.or_(
-                        pc.not_equal(samples_tbl.column("ms_reduction_reagent"), ""),
-                        pc.not_equal(samples_tbl.column("ms_alkylation_timing"), ""),
-                    ),
-                )
-            ).as_py()
-        ):
-            raise ValueError(
-                "samples.ms_reduction_reagent / ms_alkylation_timing are strictly MS preparation "
-                "fields and must be empty on non-MS samples (ms_scope == '')"
-            )
 
         _check_structural_registers(root, mhc_ids)
 
