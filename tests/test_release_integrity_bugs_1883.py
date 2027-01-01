@@ -355,6 +355,25 @@ def test_build_release_filters_non_peptidic_strips_ptms_and_fixes_hygiene(tmp_pa
                 "quantitative_value": None,
                 "qualitative_measurement": "Positive",
             },
+            {
+                "peptide": "TEGVEALYLVC KGGS",
+                "peptide_modifications": "",
+                "ligand_type": "linear_peptide",
+                "epitope_object_type_raw": "Linear peptide",
+                "mhc_allele_set": "HLA-A*02:01",
+                "mhc_restriction": "HLA-A*02:01",
+                "mhc_class": "I",
+                "mhc_species": "Homo sapiens",
+                "source_organism": "Homo sapiens",
+                "pmid": 22065673,
+                "source": "iedb",
+                "assay_method": "purified MHC/direct/fluorescence",
+                "response_measured": "half maximal inhibitory concentration (IC50)",
+                "measurement_units": "nM",
+                "measurement_inequality": "=",
+                "quantitative_value": 1600.0,
+                "qualitative_measurement": "Positive",
+            },
         ]
     ).to_parquet(bundle_dir / "binding.parquet", index=False)
 
@@ -395,6 +414,7 @@ def test_build_release_filters_non_peptidic_strips_ptms_and_fixes_hygiene(tmp_pa
         "mhc_ms": 1,
         "pmhc": 2,
         "other_assays": 0,
+        "malformed_peptide": 1,
     }
 
     samples_df = pq.read_table(out_dir / "samples.parquet").to_pandas()

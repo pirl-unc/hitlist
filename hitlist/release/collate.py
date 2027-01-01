@@ -810,6 +810,7 @@ def _resolve_proforma_cached(
 
 
 _EXCLUDED_LIGAND_TYPES: frozenset[str] = frozenset({"non_peptidic", "discontinuous_peptide"})
+_MALFORMED_PEPTIDE_RE = re.compile(r"[\s+:]")
 
 
 def _is_excluded_ligand_type(
@@ -4242,6 +4243,12 @@ def _stream_bundle_mhc_ms(
                     non_peptidic_filtered["mhc_ms"] = non_peptidic_filtered.get("mhc_ms", 0) + 1
                 continue
             pep, mod_val = _strip_raw_iedb_peptide(raw_peps[i], mods[i])
+            if not pep or _MALFORMED_PEPTIDE_RE.search(pep):
+                if non_peptidic_filtered is not None:
+                    non_peptidic_filtered["malformed_peptide"] = (
+                        non_peptidic_filtered.get("malformed_peptide", 0) + 1
+                    )
+                continue
             raw_sid = raw_sids[i]
             sid = samples.bundle_ms_sid_map.get(raw_sid)
             aset_tok = asets[i] or mrests[i]
@@ -7197,6 +7204,39 @@ def _stream_binding_to_pmhc(
                             )
                 continue
             pep, mod_val = _strip_raw_iedb_peptide(raw_peps[i], mods[i])
+            if not pep or _MALFORMED_PEPTIDE_RE.search(pep):
+                if non_peptidic_filtered is not None:
+                    non_peptidic_filtered["malformed_peptide"] = (
+                        non_peptidic_filtered.get("malformed_peptide", 0) + 1
+                    )
+                if disposition_tracker is not None:
+                    src_ex = srcs[i] or "iedb"
+                    if src_ex == NETMHCIIPAN43_BA_DATASET or n43_links[i]:
+                        pair_k_ex = (
+                            raw_peps[i].strip().upper(),
+                            constructs[i] or asets[i] or mrests[i],
+                        )
+                        if src_ex == NETMHCIIPAN43_BA_DATASET:
+                            disposition_tracker.record_direct(
+                                rid=srecs[i] or n43_links[i] or provs[i] or iris[i] or "",
+                                obs_id=-1,
+                                sample_id=-1,
+                                mhc_resolved=False,
+                                exclusion_reason="malformed_peptide",
+                                fold=n43_folds[i],
+                                pair_key=pair_k_ex,
+                                source_sha256=src_shas[i],
+                            )
+                        elif n43_links[i]:
+                            disposition_tracker.record_redirected(
+                                raw_link_str=n43_links[i],
+                                obs_id=-1,
+                                sample_id=-1,
+                                mhc_resolved=False,
+                                exclusion_reason="malformed_peptide",
+                                pair_key=pair_k_ex,
+                            )
+                continue
             tok = (constructs[i] if (is_muts[i] and constructs[i]) else "") or asets[i] or mrests[i]
             res = allele_cache.get(tok)
             if res is None:
@@ -11295,7 +11335,12 @@ def build_release(
         ts = time.perf_counter()
         disposition_tracker = _BindingSourceDispositionTracker()
         pmhc_resolution_stats: dict[str, Any] = {}
-        non_peptidic_filtered: dict[str, int] = {"mhc_ms": 0, "pmhc": 0, "other_assays": 0}
+        non_peptidic_filtered: dict[str, int] = {
+            "mhc_ms": 0,
+            "pmhc": 0,
+            "other_assays": 0,
+            "malformed_peptide": 0,
+        }
         if resolved_bundle is not None:
             n_ms = _stream_bundle_mhc_ms(
                 ms_path=resolved_bundle / "mhc_ligand_ms_observations.parquet",
