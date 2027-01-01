@@ -16481,7 +16481,9 @@
       Proteogenomic HLA-I ligandome of the HCT-15/β2m microsatellite-unstable
       colorectal carcinoma cell line (cancer).  Multi-allele endogenous HLA;
       typing taken from IEDB's recorded mhc_restriction in our corpus.  IEDB
-      cell_name "HCT 15-Epithelial cell".  #33b/#35.
+      cell_name "HCT 15-Epithelial cell". PMID 33537174 used the TRON
+      Cell Line Portal. Retain the reported C*07:06 as study evidence.
+      The C*07 subtype remains unresolved (#1871). #33b/#35.
     ms_samples:
       - sample_label: "HCT-15/β2m (colorectal carcinoma)"
         n_samples: 1
@@ -17083,8 +17085,10 @@
     note: >
       HLA class I (incl. proteasome-spliced) peptides from HCT-15, a
       microsatellite-unstable colorectal carcinoma line.  IEDB recorded
-      HLA-A*24:02 (plus class-only rows) for this study; the line's full
-      typing is in PMID 33537174.  IEDB cell_name "HCT 15-Epithelial cell".
+      HLA-A*24:02 (plus class-only rows) for this study. The additional
+      calls come from PMID 33537174, which reused TRON typing. This adds
+      no independent evidence for the C*07 subtype (#1871).
+      IEDB cell_name "HCT 15-Epithelial cell".
       #33c/#36.
     ms_samples:
       - sample_label: "HCT-15 (colorectal carcinoma)"

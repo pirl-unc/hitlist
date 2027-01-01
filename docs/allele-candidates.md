@@ -45,6 +45,44 @@ Candidate sets are persisted at build time. **Rebuild existing observation
 artifacts** to obtain this behavior; loading an old parquet does not recompute
 its sets. Observation artifact version 8 invalidates cached build candidates.
 
+## Disputed HLA subtypes in cell lines
+
+A cell-line name can identify a published HLA genotype even when the typing
+method leaves an allele subtype uncertain. The reference lookup preserves the
+published calls in `alleles`. Check `unresolved_alleles` before treating the
+genotype as complete. The `resolved_alleles` subset excludes flagged calls
+and may omit an entire locus.
+
+```python
+from hitlist.mhc_genotypes import lookup_cell_line_genotype
+
+line = lookup_cell_line_genotype("HCT-15", mhc_class="I")
+assert line.unresolved_alleles == ("HLA-C*07:06",)
+assert "HLA-C*04:01" in line.resolved_alleles
+```
+
+The [Cellosaurus HCT 15 record](https://www.cellosaurus.org/CVCL_0292)
+lists the C*07 group in the molecular typing study and C*07:06 in the
+RNA sequencing study. [Shinkawa et al.](https://pmc.ncbi.nlm.nih.gov/articles/PMC7833734/)
+used the TRON Cell Line Portal for HLA typing. Their report therefore
+repeats the earlier call. C*07:01 and C*07:06 share exons 1–4.
+[Figure 1 of PMID 22548719](https://pmc.ncbi.nlm.nih.gov/articles/PMC3377779/)
+shows the distinguishing positions in exons 5 and 6.
+
+The [#1871 audit](https://github.com/pirl-unc/hitlist/issues/1871) identified
+26 remaining C*07:06 records without evidence at those positions. The
+reference catalog marks them individually. A reported allele or an explicitly
+introduced allele still takes precedence. Hitlist declines to infer a complete
+genotype from an unresolved reference. A narrower question, such as the HLA-A
+candidates for a sample with an HLA-A restriction, can still be resolved.
+In an engineered host, inspect `host_match.unresolved_alleles` for calls
+excluded from the endogenous set.
+
+Study records and existing Parquet files retain their original assignments.
+For those files, review the source and the cell-line record together. The
+presence of a reported two-field label alone does not establish subtype
+resolution.
+
 ## Reproducible coverage audit
 
 Run from this checkout:

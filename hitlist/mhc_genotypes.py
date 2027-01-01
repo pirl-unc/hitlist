@@ -123,6 +123,12 @@ class GenotypeMatch:
     unpaired_class_ii_alleles: tuple[str, ...] = ()
     monoallelic_host_classes: tuple[str, ...] = ()
     monoallelic_panel_alleles: tuple[str, ...] = ()
+    unresolved_alleles: tuple[str, ...] = ()
+
+    @property
+    def resolved_alleles(self) -> tuple[str, ...]:
+        """Return reported calls without the disputed subtypes, possibly an incomplete set."""
+        return tuple(a for a in self.alleles if a not in self.unresolved_alleles)
 
 
 @dataclass(frozen=True)
@@ -366,6 +372,19 @@ def load_reference_mhc_genotypes(registry_path: Path | None = None) -> dict:
     data = load_curation_yaml(registry_path or REGISTRY_PATH)
     if not isinstance(data, dict) or "cell_lines" not in data or "strains" not in data:
         raise ValueError("reference_mhc_genotypes.yaml must define 'cell_lines' and 'strains'")
+    for name, entry in data["cell_lines"].items():
+        if "unresolved_alleles" not in entry:
+            continue
+        disputed = entry["unresolved_alleles"]
+        reported = [*(entry.get("class_i_alleles") or ()), *(entry.get("class_ii_alleles") or ())]
+        if (
+            not isinstance(disputed, list)
+            or any(not isinstance(a, str) or a not in reported for a in disputed)
+            or len(disputed) != len(set(disputed))
+        ):
+            raise ValueError(
+                f"{name}: unresolved_alleles must be a list of unique reported alleles"
+            )
     return data
 
 
@@ -496,6 +515,10 @@ def lookup_cell_line_genotype(
     ``HLA-DPB1*`` alleles lacking a typed ``DQA1``/``DPA1`` alpha chain from
     ``match.alleles`` while still exposing them on
     ``match.unpaired_class_ii_alleles`` (#1859).
+
+    ``match.alleles`` preserves the reported typing, including disputed calls.
+    Check ``match.unresolved_alleles`` before inferring a complete genotype.
+    ``match.resolved_alleles`` gives the remaining, potentially partial set.
     """
     if not cell_name:
         return None
@@ -566,6 +589,9 @@ def lookup_cell_line_genotype(
         str(c).strip() for c in (entry.get("monoallelic_host_classes") or ()) if str(c).strip()
     )
     panel_alleles = _select_panel_alleles(entry, mhc_class)
+    unresolved = {
+        normalize_mhc_token(a).canonical or a for a in entry.get("unresolved_alleles", ())
+    }
     return GenotypeMatch(
         name=canonical,
         kind="cell_line",
@@ -582,6 +608,7 @@ def lookup_cell_line_genotype(
         unpaired_class_ii_alleles=unpaired_c2,
         monoallelic_host_classes=host_classes,
         monoallelic_panel_alleles=panel_alleles,
+        unresolved_alleles=tuple(a for a in alleles if a in unresolved),
     )
 
 
@@ -716,7 +743,7 @@ def parse_engineered_cell_line(
             )
             if host_match is None:
                 continue
-            endogenous = host_match.alleles
+            endogenous = host_match.resolved_alleles
             effective = tuple(sorted(dict.fromkeys([*endogenous, *introduced])))
             return EngineeredCellLineMatch(
                 raw_name=raw,
@@ -743,8 +770,8 @@ def parse_engineered_cell_line(
             host_name=direct.name,
             host_match=direct,
             introduced_alleles=(),
-            endogenous_alleles=direct.alleles,
-            effective_alleles=direct.alleles,
+            endogenous_alleles=direct.resolved_alleles,
+            effective_alleles=direct.resolved_alleles,
             is_engineered=False,
         )
     return None
@@ -951,6 +978,9 @@ def resolve_condition_mhc_genotype(
             candidate_cell, mhc_class=class_hint, registry_path=registry_path
         )
         if match is not None:
+            if match.unresolved_alleles:
+                # A known APC takes precedence over the generic cell name.
+                break
             resolved_host = host_species or match.host_species
             return ResolvedMhcGenotype(
                 mhc_allele_set=";".join(match.alleles),
@@ -2017,6 +2047,8 @@ def recover_bundle_allele_sets(
                         mhc_species=m_sp,
                         mhc_restriction=filter_rest,
                     )
+                    if not set(match.unresolved_alleles).isdisjoint(filtered):
+                        break
                     if filtered:
                         chosen_alleles = filtered
                         chosen_prov = "reference_cell_line_genotype"

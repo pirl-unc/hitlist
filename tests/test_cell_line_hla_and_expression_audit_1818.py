@@ -437,3 +437,77 @@ def test_hpa_cell_line_streaming_reads_raw_tpm_only_and_skips_hek293(tmp_path, m
     assert a.expression_backend == "hpa_cell_line"
     assert a.expression_key == "HPA_CELL:624-mel"
     assert a.source_ids == (HPA_V24_CELL_LINE_SOURCE_ID,)
+
+
+def test_disputed_c07_calls_are_scoped_to_reported_reference_genotypes():
+    """Preserve the reported subtype and expose uncertainty on the affected class only."""
+    doc = load_reference_mhc_genotypes()
+    disputed = "HLA-C*07:06"
+    reviewed = {
+        name
+        for name, row in doc["cell_lines"].items()
+        if disputed in row.get("class_i_alleles", ())
+    }
+    assert len(reviewed) == 26
+    for name in reviewed:
+        match = lookup_cell_line_genotype(name, mhc_class="I")
+        assert match is not None, name
+        assert disputed in match.alleles
+        assert match.unresolved_alleles == (disputed,), name
+        assert set(match.resolved_alleles) == set(match.alleles) - {disputed}
+        assert match.typing_confidence == "medium"
+        assert "22548719" in match.evidence_reference
+
+    hct = lookup_cell_line_genotype("HCT 15 cell (epithelial cell)")
+    assert hct is not None and hct.unresolved_alleles == (disputed,)
+    assert "TRON" in hct.evidence_reference
+    hct_ii = lookup_cell_line_genotype("HCT15", mhc_class="II")
+    assert hct_ii is not None and not hct_ii.unresolved_alleles
+    assert hct_ii.resolved_alleles == hct_ii.alleles
+    for name in ("COLO829", "SKMEL30"):
+        supported = lookup_cell_line_genotype(name, mhc_class="I")
+        assert supported is not None and not supported.unresolved_alleles
+        assert "HLA-C*07:01" in supported.resolved_alleles
+
+
+@pytest.mark.parametrize("invalid", ["HLA-C*07:06", ["HLA-C*07:01"], ["HLA-C*07:06"] * 2])
+def test_disputed_calls_must_be_unique_members_of_the_record(tmp_path, invalid):
+    import json
+
+    path = tmp_path / "catalog.yaml"
+    entry = {"class_i_alleles": ["HLA-C*07:06"], "unresolved_alleles": invalid}
+    path.write_text(json.dumps({"cell_lines": {"Example": entry}, "strains": {}}))
+    with pytest.raises(ValueError, match=r"Example.*unresolved_alleles"):
+        load_reference_mhc_genotypes(path)
+
+
+def test_disputed_genotype_does_not_override_direct_evidence_or_fill_a_complete_set():
+    from hitlist.mhc_genotypes import parse_engineered_cell_line, resolve_condition_mhc_genotype
+    from hitlist.release.collate import _fallback_cell_line_mhc_alleles
+
+    assert not _fallback_cell_line_mhc_alleles("HCT15", "I", "")
+    assert not _fallback_cell_line_mhc_alleles("BL-41", "I", "HLA-C*07")
+    assert not _fallback_cell_line_mhc_alleles("HCT15", "I", "HLA-A*02;HLA-C*07")
+    assert _fallback_cell_line_mhc_alleles("HCT15", "I", "HLA-A*02") == "HLA-A*02:01"
+    assert _fallback_cell_line_mhc_alleles("BL-41", "II", "HLA-DQB1*05:03")
+    inferred = resolve_condition_mhc_genotype(cell_name="HCT-15", reported_mhc_class="I")
+    assert not inferred.mhc_allele_set
+    preferred = resolve_condition_mhc_genotype(
+        apc_name="HCT-15", cell_name="HeLa", reported_mhc_class="I"
+    )
+    assert not preferred.mhc_allele_set
+    direct = resolve_condition_mhc_genotype(
+        cell_name="HCT-15",
+        reported_mhc_name="HLA-C*07:06",
+        restriction_evidence_code="MHC binding assay",
+    )
+    assert direct.experimental_mhc_allele == "HLA-C*07:06"
+    host = resolve_condition_mhc_genotype(
+        cell_name="HCT-15", reported_mhc_class="I", host_mhc_types="HLA-C*07:06"
+    )
+    assert host.mhc_allele_set == "HLA-C*07:06"
+    for name in ("HCT-15", "HCT-15.C*07:06", "HEK293.C*07:06"):
+        match = parse_engineered_cell_line(name, mhc_class="I")
+        assert match is not None, name
+        assert "HLA-C*07:06" not in match.endogenous_alleles
+        assert ("HLA-C*07:06" in match.effective_alleles) == ("." in name)

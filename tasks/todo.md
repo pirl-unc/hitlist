@@ -1,5 +1,25 @@
 # Active Hitlist Tasks
 
+## #1871 · Audit TCLP HLA-C*07:06 calls and prevent unsupported inference
+
+Codex owns this follow-up on 2.255.1. COLO 829 and SK-MEL-30 already have
+independent typing. Review the remaining cell lines against the Cellosaurus
+HLA records, published methods and conflicting calls. Preserve study reports
+and avoid substituting one unresolved two-field allele for another.
+
+- [x] Compare all 26 records and both current HCT-15 PMID overrides. Five
+  entries are marked high confidence despite the ambiguity. The HCT-15
+  HLA-C molecular result in PMID 15748285 resolves only the allele group.
+- [x] Flag disputed calls at allele level in the reference registry. Keep
+  them inspectable, and prevent a complete genotype inferred from an
+  unresolved reference. Preserve unrelated classes and direct evidence.
+- [x] Test all catalog entries, aliases, blank and partial typing, class II,
+  explicit restrictions and transfectants. All 46 focused checks passed.
+- [ ] Check the existing release and downstream consumers. Run format, lint,
+  unit and hosted integration gates.
+- [ ] Link the PR and verification. Resolve individual calls as evidence
+  covering the discriminating positions becomes available.
+
 ## #1883: Fix v23 Release Integrity Bugs (`2.254.0`, `SCHEMA_VERSION = 13`)
 
 - **Owner**: Antigravity / Hitlist maintainers
