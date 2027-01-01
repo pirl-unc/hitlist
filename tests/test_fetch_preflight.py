@@ -43,6 +43,15 @@ def data_dir(tmp_path):
     downloads._override_data_dir = None
 
 
+def test_bigmhc_terms_match_pinned_archive_revision(data_dir):
+    """The v4 datasets.zip digest belongs to DOI 10.17632/dvmz6pkzvb.4 (#1889)."""
+    plan = downloads.preflight("bigmhc_im_train")
+    assert plan["terms"] == "https://data.mendeley.com/datasets/dvmz6pkzvb/4"
+    assert downloads.FETCHABLE_DATASETS["bigmhc_im_train"]["expected_sha256"] == (
+        "0d152a452756cf2e0014ffced6afc25118e7c11cf1f626b26e49f50f79edffaa"
+    )
+
+
 @pytest.fixture
 def fake_download(monkeypatch):
     calls: list[tuple[str, Path]] = []

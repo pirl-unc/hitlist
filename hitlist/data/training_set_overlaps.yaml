@@ -363,7 +363,8 @@ sources:
     expected_size: 144274974
     expected_sha256: 0d152a452756cf2e0014ffced6afc25118e7c11cf1f626b26e49f50f79edffaa
     notes: >-
-      Albert et al. (PMID 37829001), datasets.zip, im_train.csv only.
+      Albert et al. (PMID 37829001), Mendeley Data version 4
+      (doi:10.17632/dvmz6pkzvb.4), datasets.zip, im_train.csv only.
       Both labels in the authors' training split give 6,185 rows and 5,975
       distinct peptides. Exclude validation, test and presentation files.
 
