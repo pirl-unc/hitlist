@@ -220,7 +220,8 @@ def test_resolved_studies_leave_no_row_without_an_arm(full_observations_df, tmp_
     resolved = [
         p for p, e in load_pmid_overrides().items() if e.get("arm_resolution") == "resolved"
     ]
-    deposit = df[df["pmid"].isin(resolved)]
+    columns = [col for col in _DEPOSIT_COLUMNS if col in df.columns]
+    deposit = df.loc[df["pmid"].isin(resolved), columns]
     if deposit.empty:
         pytest.skip("no resolved study is present in this build")
     # One export over every resolved study at once, not one per study.
@@ -228,9 +229,13 @@ def test_resolved_studies_leave_no_row_without_an_arm(full_observations_df, tmp_
     # and the discriminator variance are all per (pmid, class) -- so replaying
     # them together is the same measurement at a third of the cost, and this
     # is the only CI leg that runs integration tests serially (#584 review 3).
-    deposit = deposit[[c for c in _DEPOSIT_COLUMNS if c in deposit.columns]].copy()
     path = tmp_path / "observations_resolved.parquet"
-    deposit.to_parquet(path, index=False)
+    # This replay needs the real path-based loader. Bound the only on-disk
+    # extract in the full-observations shard before writing it (#1868).
+    payload = deposit.to_parquet(index=False, compression="zstd")
+    assert len(payload) < 180_000_000, "Split the resolved-study replay before it grows further"
+    path.write_bytes(payload)
+    del payload
     monkeypatch.setattr(observations, "observations_path", lambda: path)
     result = generate_observations_table(exclude_non_peptide_ligand=False)
     assert len(result) == len(deposit)

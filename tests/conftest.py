@@ -1,35 +1,44 @@
-"""Shared fixtures for the test suite.
+"""Shared test fixtures.
 
-The ``full_observations_df`` fixture is the dominant cost driver for the
-integration tier: ``generate_observations_table()`` materializes the full
-~4.4M-row enriched table.  Post-vectorization (#244) it takes ~33s and
-peaks at several GB of working memory.
-
-Under pytest-xdist, ``scope="session"`` is *per-worker*, so a 10-worker
-``./test.sh --all`` previously rebuilt the table 10x in parallel — same
-33s x 10 of CPU time, *and* a peak resident set of ~50 GB across workers
-that OOM'd 32 GB Macs (issue #244).
-
-This module shares the build across xdist workers via an on-disk pickle
-in the session-shared tmp dir (``tmp_path_factory.getbasetemp().parent``
-is shared by all workers within a single pytest invocation).  The first
-worker to acquire the file lock builds and writes the pickle; later
-workers find the cache populated and read it.  One build + N cheap loads
-instead of N builds.
-
-The cache helper itself lives in ``tests.xdist_cache`` so it has a
-public surface that can be unit-tested independently of the fixture.
+The full observations export is expensive to build and too large to duplicate
+in pytest's retained temporary directories. Keep one session frame and send all
+of its consumers to the same xdist worker. Serial runs use the same fixture.
 """
 
 from __future__ import annotations
 
+import sys
 import threading
 from pathlib import Path
 
 import pytest
 
 from tests.mhcgnomes_floor_check import check as _check_mhcgnomes_floor
-from tests.xdist_cache import load_or_build_mmapped_arrow
+
+# Keep accidental full-corpus writes below 1 GB, even for direct pytest
+# invocations. RLIMIT_FSIZE limits each file, not cumulative test I/O.
+_MAX_TEST_FILE_BYTES = 950_000_000
+
+
+@pytest.fixture(scope="session", autouse=True)
+def bound_test_file_size():
+    """Guard test workers and their children without raising a stricter inherited limit."""
+    if sys.platform not in {"darwin", "linux"}:
+        yield
+        return
+
+    import resource
+
+    soft, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+    if soft != resource.RLIM_INFINITY and soft <= _MAX_TEST_FILE_BYTES:
+        yield
+        return
+
+    resource.setrlimit(resource.RLIMIT_FSIZE, (_MAX_TEST_FILE_BYTES, hard))
+    try:
+        yield
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, (soft, hard))
 
 
 @pytest.fixture
@@ -52,6 +61,17 @@ def pytest_configure(config):
     instead of 200+ scattered ``AttributeError``\\ s with nothing connecting
     any one traceback back to the actual cause. Runs once, before collection.
     """
+    # pytest-xdist defaults to distributing individual tests across workers.
+    # loadgroup preserves that behavior for ungrouped tests and lets the
+    # full-corpus tests share a single session fixture (#1868).
+    options = getattr(config, "option", None)
+    if getattr(options, "dist", None) == "load":
+        options.dist = "loadgroup"
+    elif hasattr(config, "workerinput"):
+        # Workers reparse the original argv and reset dist to "no" before
+        # pytest_configure. They must send the group names to the controller.
+        options.loadgroup = True
+
     message = _check_mhcgnomes_floor()
     if message:
         pytest.exit(message, returncode=1)
@@ -147,12 +167,6 @@ def _isolated_curation_root(tmp_path, monkeypatch):
     curation._clear_curation_caches()
 
 
-def _build_full_observations_df():
-    from hitlist.export import generate_observations_table
-
-    return generate_observations_table()
-
-
 @pytest.fixture(scope="session")
 def full_supplementary_df():
     """One canonical classified scan, shared by read-only full-data assertions."""
@@ -162,42 +176,15 @@ def full_supplementary_df():
 
 
 @pytest.fixture(scope="session")
-def full_observations_df(tmp_path_factory, worker_id):
-    """Built observations table with no filters applied.
-
-    Tests that need filtered views should copy / mask this DataFrame
-    rather than calling ``generate_observations_table()`` again.
-
-    Under pytest-xdist this fixture is shared across workers via an
-    on-disk Arrow IPC file read with ``memory_map`` (see module
-    docstring) — one worker pays the build cost, the rest mmap the
-    cache so numeric / categorical columns share one copy across all
-    workers instead of N private heap copies (#262).
-    """
+def full_observations_df():
+    """One read-only, unfiltered export. Select columns before filtering rows."""
+    from hitlist.export import generate_observations_table
     from hitlist.observations import is_built
 
     if not is_built():
         pytest.skip("Observations table not built")
 
-    # Back the fixture with an on-disk Arrow IPC file read via ``memory_map``
-    # in BOTH serial (``-n 0``) and xdist runs (#262, #1705).
-    #
-    # Under xdist, ``tmp_path_factory.getbasetemp()`` is the *per-worker*
-    # basetemp (e.g. ``.../pytest-N/popen-gw0/``), so ``.parent`` is the
-    # per-invocation session root (``.../pytest-N/``) shared by all workers.
-    # Under ``"master"`` (serial ``-n 0``), ``getbasetemp()`` itself IS the
-    # per-invocation root (``.parent`` would point to the persistent
-    # ``/tmp/pytest-of-<user>/`` directory shared across runs, which must not
-    # be used). Using ``getbasetemp()`` directly keeps serial runs strictly
-    # per-invocation while converting numeric/bool/categorical columns into
-    # clean file-backed mmap pages instead of ~12 GiB of un-evictable heap RAM.
-    cache_dir = (
-        tmp_path_factory.getbasetemp()
-        if worker_id == "master"
-        else tmp_path_factory.getbasetemp().parent
-    )
-    cache_path = cache_dir / "full_observations_df.arrow"
-    return load_or_build_mmapped_arrow(cache_path, _build_full_observations_df)
+    return generate_observations_table()
 
 
 def pytest_addoption(parser):
@@ -215,6 +202,7 @@ def pytest_addoption(parser):
     )
 
 
+@pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config, items):
     """Auto-tag tests that depend on the built observations corpus.
 
@@ -232,10 +220,13 @@ def pytest_collection_modifyitems(config, items):
     """
     integration = pytest.mark.integration
     for item in items:
-        if {"full_observations_df", "full_supplementary_df"}.intersection(
-            getattr(item, "fixturenames", ())
-        ):
+        fixtures = getattr(item, "fixturenames", ())
+        if {"full_observations_df", "full_supplementary_df"}.intersection(fixtures):
             item.add_marker(integration)
+        if config.pluginmanager.hasplugin("xdist"):
+            for shared in ("full_observations_df", "full_supplementary_df", "depmap_index"):
+                if shared in fixtures:
+                    item.add_marker(pytest.mark.xdist_group(shared))
 
     shard = config.getoption("--integration-shard")
     if shard != "all":

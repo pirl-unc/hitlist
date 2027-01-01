@@ -300,6 +300,8 @@ unused-type-ignore-comment = "error"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Release passing tests' scratch files immediately. Keep failure diagnostics (#1868).
+tmp_path_retention_policy = "failed"
 # No -v: the verbose per-test line listing adds noise (and a little I/O) to
 # every local + CI run without aiding triage — --tb=short already gives
 # concise failure context.  Use `pytest -v` ad hoc when bisecting.

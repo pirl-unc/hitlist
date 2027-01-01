@@ -410,38 +410,68 @@ def test_gate_records_child_oom_score_adj_and_validates_bounds(tmp_path):
     assert "child_oom_score_adj" in bad.stderr
 
 
-def test_full_observations_df_uses_per_invocation_mmap_in_serial_and_xdist_modes(
-    tmp_path, monkeypatch
-):
-    """Both serial (-n 0) and xdist runs back full_observations_df with per-invocation Arrow mmap (#1705)."""
+def test_full_observations_fixture_has_no_disk_copy(tmp_path, monkeypatch):
     import pandas as pd
 
     from tests import conftest
 
-    seen_paths: list[Path] = []
-    sentinel = pd.DataFrame({"peptide": ["SIINFEKL"]})
-
-    def fake_loader(cache_path: Path, builder):
-        seen_paths.append(cache_path)
-        return sentinel
-
+    frame = pd.DataFrame({"peptide": ["SIINFEKL"]})
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("hitlist.observations.is_built", lambda: True)
-    monkeypatch.setattr(conftest, "load_or_build_mmapped_arrow", fake_loader)
+    monkeypatch.setattr("hitlist.export.generate_observations_table", lambda: frame)
 
-    class _FakeFactory:
-        def __init__(self, base: Path):
-            self._base = base
+    assert conftest.full_observations_df.__wrapped__() is frame
+    assert not list(tmp_path.iterdir())
 
-        def getbasetemp(self) -> Path:
-            return self._base
 
-    serial_root = tmp_path / "pytest-0"
-    worker_root = tmp_path / "pytest-0" / "popen-gw0"
-    raw_fn = conftest.full_observations_df.__wrapped__
+def test_full_observations_uses_one_worker(tmp_path):
+    """Exercise real xdist scheduling with an inexpensive replacement fixture."""
+    pytest.importorskip("xdist")
+    probe = tmp_path / "test_sharing.py"
+    probe.write_text(
+        """import pytest
+from pathlib import Path
 
-    assert raw_fn(_FakeFactory(serial_root), "master") is sentinel
-    assert raw_fn(_FakeFactory(worker_root), "gw0") is sentinel
-    assert seen_paths == [
-        serial_root / "full_observations_df.arrow",
-        serial_root / "full_observations_df.arrow",
-    ]
+@pytest.fixture(scope="session")
+def full_observations_df(worker_id):
+    Path(__file__).with_name(worker_id + ".built").touch()
+    return worker_id
+
+@pytest.mark.parametrize("case", range(8))
+def test_shared(full_observations_df, case):
+    assert full_observations_df
+"""
+    )
+    proc = subprocess.run(
+        [sys.executable, "-m", "pytest", "-p", "tests.conftest", "-n", "2", "-q", str(probe)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=90,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "8 passed" in proc.stdout
+    assert len(list(tmp_path.glob("gw*.built"))) == 1
+
+
+@pytest.mark.skipif(sys.platform not in {"darwin", "linux"}, reason="POSIX file limit")
+def test_fixture_file_limit_preserves_stricter_limits_and_restores_state(monkeypatch):
+    import resource
+    from contextlib import contextmanager
+
+    from tests import conftest
+
+    inherited, _ = resource.getrlimit(resource.RLIMIT_FSIZE)
+    assert 0 <= inherited <= 950_000_000
+    changes = []
+    monkeypatch.setattr(resource, "setrlimit", lambda key, limits: changes.append((key, limits)))
+    guard = contextmanager(conftest.bound_test_file_size.__wrapped__)
+    unlimited = resource.RLIM_INFINITY
+    monkeypatch.setattr(resource, "getrlimit", lambda key: (1024, unlimited))
+    with guard():
+        assert changes == []
+
+    monkeypatch.setattr(resource, "getrlimit", lambda key: (unlimited, unlimited))
+    with guard():
+        assert changes == [(resource.RLIMIT_FSIZE, (950_000_000, unlimited))]
+    assert changes[-1] == (resource.RLIMIT_FSIZE, (unlimited, unlimited))
