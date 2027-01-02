@@ -84,7 +84,8 @@ boundaries:
       never abbreviated 'te'), turnover-free nascent protein synthesis rate
       (protein_synthesis_rate, alt_protein_synthesis_rate,
       relative_protein_synthesis_rate), and steady-state MS proteomics
-      (protein_abundance, protein_log2_intensity, protein_ppm — includes
+      (protein_abundance, protein_log2_intensity, protein_abundance_log2_normalized,
+      protein_ppm — includes
       degradation/half-life; missing NaN != 0.0) are strictly distinct biophysical
       quantities and must never be conflated.
   ms_protocol_ontology_1881:

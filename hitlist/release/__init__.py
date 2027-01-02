@@ -55,6 +55,7 @@ from .ms_ontology import (
 from .release import (
     QUANTITATIVE_AFFINITY_ENDPOINTS,
     HitlistRelease,
+    exclude_training_pairs,
     open_release,
     write_release,
 )
@@ -201,6 +202,7 @@ __all__ = [
     "derive_ms_dia_window_tier",
     "empty_table",
     "ensure_bronze_table",
+    "exclude_training_pairs",
     "fetch_pmid_years_ncbi",
     "finalize_sample_ms_protocol",
     "ingest_iedb_cedar_bronze",

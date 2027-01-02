@@ -756,3 +756,125 @@ def test_build_release_auto_discovers_prospect_ptms_dir_and_allows_opt_out(
     )
     assert manifest_optout["sources"]["prospect_ptms_dir"] is None
     assert not (out_optout / "peptide_properties.parquet").exists()
+
+
+def test_mixed_sample_restrictions_and_unknown_coordinates_1893(tmp_path: Path):
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    meta = {
+        "source": "iedb",
+        "pmid": 26154972,
+        "mhc_class": "I",
+        "mhc_species": "Homo sapiens",
+        "is_monoallelic": True,
+    }
+    samples = [
+        dict(meta, sample_id="serotypes", mhc_allele_set=""),
+        dict(meta, sample_id="direct", mhc_allele_set="HLA-A*02:01"),
+        dict(meta, sample_id="predicted", mhc_allele_set="HLA-A*02:01"),
+    ]
+    pd.DataFrame(samples).to_parquet(bundle / "samples.parquet", index=False)
+    rows = [
+        dict(
+            meta,
+            peptide="PEPTIDEK",
+            sample_id=sid,
+            mhc_restriction=allele,
+            is_predicted_restriction=sid == "predicted",
+            qualitative_measurement="Positive",
+        )
+        for sid, allele in [
+            ("serotypes", "HLA-B27"),
+            ("serotypes", "HLA-B39"),
+            ("direct", "HLA-A*03:01"),
+            ("predicted", "HLA-A*03:01"),
+        ]
+    ]
+    pq.write_table(
+        pa.Table.from_pylist(rows), bundle / "mhc_ligand_ms_observations.parquet", row_group_size=1
+    )
+    # Undetected observations use a separate migration path, also grouped by sample.
+    negatives = [
+        dict(
+            meta,
+            peptide="PEPTIDEK",
+            cell_line_name="untreated",
+            assay_modality="ms",
+            ms_outcome_status="negative",
+            mhc_restriction=target,
+        )
+        for target in ("HLA-A*02:01", "HLA-A*03:01")
+    ]
+    pq.write_table(
+        pa.Table.from_pylist(negatives), bundle / "other_assays.parquet", row_group_size=1
+    )
+    qms = tmp_path / "qms.parquet"
+    targets = ["HLA-A*03:01", "HLA-A*02:01"]
+    injections = [
+        {
+            "dataset_id": "test_panel",
+            "sample_id": "injection1",
+            "mhc_class": "I",
+            "measurement_id": str(i),
+            "mhc_allele_set": target,
+            "measured_pool": "hla_class_i_elution",
+            "mhc_species": "Homo sapiens",
+            "mhc_construct": "native_endogenous",
+            "value_status": "observed",
+            "peptide": ["PEPTIDEK", "PEPTIDEL"][i],
+            "quantitative_value": 12.0,
+            "quantity_kind": "intensity",
+        }
+        for i, target in enumerate(targets)
+    ]
+    pq.write_table(pa.Table.from_pylist(injections), qms, row_group_size=1)
+    processing = tmp_path / "processing.parquet"
+    pd.DataFrame(
+        [
+            {
+                "dataset_id": "test_coords",
+                "assay_record_id": str(i),
+                "processing_pathway": "cell_free_proteasome_digest",
+                "endpoint": "proteasome_cleavage",
+                "quant_value": 4.0,
+                "quant_unit": "peak_area",
+                "value_status": "observed",
+                "peptide": "PEPTIDEK",
+                "start_pos": i,
+            }
+            for i in [-1, 1]
+        ]
+    ).to_parquet(processing, index=False)
+    out = tmp_path / "release"
+    build_release(
+        out,
+        bundle_dir=bundle,
+        quantitative_ms_path=qms,
+        processing_assays_path=processing,
+        proteome_sources=[],
+        mhc_catalog=_OfflineMhcCatalog(),
+        structural_registers_path="",
+        verify=True,
+        verbose=False,
+    )
+    by_key = {r["sample_key"]: r for r in pq.read_table(out / "samples.parquet").to_pylist()}
+    (migrated,) = [row for key, row in by_key.items() if key.startswith("other_ms_neg:")]
+    assert migrated["mhc_allele_set_completeness"] == "partial_subset"
+    assert not by_key["ms:serotypes"]["is_monoallelic"]
+    assert by_key["ms:direct"]["mhc_allele_set_completeness"] == "partial_subset"
+    assert by_key["ms:predicted"]["mhc_allele_set_completeness"] == "complete"
+    assert by_key["ms:predicted"]["mhc_ids"] == by_key["ms:direct"]["mhc_ids"]
+    (injection,) = [r for k, r in by_key.items() if k.startswith("qms:")]
+    assert injection["mhc_typing_resolution"] == "multi_allele"
+    assert len(injection["mhc_ids"]) == 2
+    alleles = {
+        r["mhc_id"]: r["canonical_allele"] for r in pq.read_table(out / "mhc.parquet").to_pylist()
+    }
+    obs = pq.read_table(out / "mhc_ms_peptides.parquet").to_pylist()
+    assert [
+        alleles[r["mhc_ids"][0]] for r in obs if r["sample_id"] == injection["sample_id"]
+    ] == targets
+    assert pq.read_table(out / "processing_assays.parquet")["cleavage_site"].to_pylist() == [
+        None,
+        1,
+    ]
