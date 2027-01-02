@@ -517,7 +517,7 @@ def load_expression_source_metadata() -> dict[str, dict]:
             "modality": "bulk_protein",
             "biophysical_quantity": "protein_abundance",
             "assay_type": "bulk_tmt_proteomics",
-            "quantity_type": "protein_log2_intensity",
+            "quantity_type": "protein_abundance_log2_normalized",
             "native_transform": "tmt_normalized_log2_ratio",
             "length_normalized": False,
             "denominator_scope": "detected_proteome",

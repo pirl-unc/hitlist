@@ -8,6 +8,20 @@ policy_note: >
   so downstream trainers can filter or run sensitivity analyses explicitly.
 
 reviews:
+  - review_id: "iedb:1039348:table_s5:scale:v1"
+    unit_qc_flag: unit_prefix_unverified
+    unit_review_status: unit_prefix_unverified
+    reference_iri: http://www.iedb.org/reference/1039348
+    assay_ids: [16072613, 16072614, 16072615, 16072637, 16072658]
+    expected_response_measured: "dissociation constant KD (~IC50)"
+    expected_measurement_unit: nM
+    conversion_policy: preserve_raw_do_not_convert
+    rationale: >-
+      PMID 34168657, Supplementary Table S5. These five IEDB records
+      report 800,000,000 to 6,000,000,000 nM as exact positive-low values
+      while 38 negatives in this reference have a 100,000 nM lower bound.
+      Withhold from strict quantitative use pending a primary scale review.
+      Preserve the deposit without guessing a conversion (#1893).
   - review_id: "iedb:1031493:figure3e:reciprocal:v1"
     unit_qc_flag: reciprocal_scale_conflict
     unit_review_status: reciprocal_scale_conflict

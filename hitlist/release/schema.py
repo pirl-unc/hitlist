@@ -418,6 +418,7 @@ PROTEIN_ABUNDANCE_COLUMNS: tuple[str, ...] = (
     "protein_log2_intensity",
     "protein_ppm",
     "protein_abundance_percentile",
+    "protein_abundance_log2_normalized",
 )
 
 #: Allowed ``samples.mhc_class`` values (strictly canonicalized in ``SCHEMA_VERSION = 7``).
@@ -652,6 +653,7 @@ PROTEIN_ABUNDANCE_QUANTITY_TYPES: frozenset[str] = frozenset(
     {
         "protein_abundance",
         "protein_log2_intensity",
+        "protein_abundance_log2_normalized",
         "protein_ppm",
     }
 )
@@ -1520,6 +1522,19 @@ def _check_expression_profiles(
                 raise ValueError(
                     "expression.parquet: protein_log2_intensity/protein_ppm must be NULL "
                     "unless modality == 'bulk_protein'"
+                )
+        normalized = qtype_vals.eq("protein_abundance_log2_normalized")
+        if normalized.any():
+            values = bdf.loc[normalized, "value"].to_numpy(dtype=np.float64, na_value=np.nan)
+            if (
+                not np.isfinite(values).all()
+                or bdf.loc[normalized, ["protein_log2_intensity", "protein_ppm"]]
+                .notna()
+                .any()
+                .any()
+            ):
+                raise ValueError(
+                    "expression.parquet: expected finite normalized protein abundance in value only"
                 )
         # Non-negative linear biophysical quantities (#1802)
         nonneg_mask = qtype_vals.isin(_NONNEGATIVE_VALUE_QUANTITY_TYPES)

@@ -3364,3 +3364,28 @@ a safeguard against a single large file.
 records additional conflicting arcasHLA and OptiType results for JIMT-1
 and SK-N-SH, respectively. Keep their deposited calls pending evidence
 resolving exons 5 and 6.
+
+## #1892 and #1893 · Class II typing gaps and v24 measurement audit
+
+Owner is Codex. Preserve reported evidence, separate incomplete DP and DQ
+typing from usable molecules and make label selection explicit. Keep v24
+immutable. Depend on the source bundle recorded in v24, the line-specific
+typing records linked in #1892 and the existing release schema and readers.
+
+- [x] Check v24 hashes, foreign keys and v23 sample assignments. Audit all
+  tables and reconcile mono-allelic MS and quantitative binding records
+  against source IDs. Track exceptions in [#1893](https://github.com/pirl-unc/hitlist/issues/1893).
+- [x] Review all 22 beta-only records in [#1892](https://github.com/pirl-unc/hitlist/issues/1892).
+  Expose the missing partner locus and evidence state without pairing by frequency.
+- [x] Correct release measurement handling and test strict MS and pMHC
+  selection, mixed restrictions, expression scales and invalid coordinates.
+- [ ] Check focused regressions, format, lint, run the suite, verify a new
+  build and compare sample assignments. Check downstream compatibility and
+  record PR, CI and publication status.
+
+The ten lines retain all 22 original unpaired calls. Independent tables cover
+eight as unphased. No new heterodimers are asserted. The scratch build
+uses the current bundle after checking it against the v24 manifest. An
+explicit bundle path suppressed automatic discovery of optional sources,
+so the incomplete 718-molecule trial was stopped. The full build resolves
+905 molecules. Formatting, lint and 48 focused tests passed locally.

@@ -15,6 +15,82 @@ top-level `hitlist`) accepts either an in-memory `DataFrame` or a verified
 `TrainingTableSelection(accepted, excluded, summary)` tuple conserving 100% of
 candidate observations across `accepted` and `excluded`.
 
+## Strict release selections
+
+For a release built with Hitlist 2.257.0 or later, start with one measurement
+type and a named split. The example keeps only validation rows whose peptide
+sequence and MHC molecule are absent from the supplied training observations.
+
+```python
+from pathlib import Path
+from hitlist.release import open_release, exclude_training_pairs
+
+release = open_release(Path.home() / ".hitlist/releases/v25")
+training = release.strict_monoallelic_ms(mhc_classes=["I"])
+validation = release.strict_monoallelic_ms(splits=["validation"], mhc_classes=["I"])
+disjoint = exclude_training_pairs(validation, training)
+
+ic50_nm = release.exact_pmhc_assays("ic50")
+half_life_hours = release.exact_pmhc_assays("t_half")
+melting_celsius = release.exact_pmhc_assays("tm")
+```
+
+Both selectors default to training rows and return one scalar `mhc_id` per
+observation. They restrict the base sequence to the 20 standard amino acids,
+keep peptide modifications in `peptide_proforma`, and exclude mutant MHC
+constructs. For MS, require primary detections in MHC elution samples,
+`eligibility_status == "admitted"`, complete typing and agreement with the
+single sample molecule. Predicted restrictions, contaminants and observations
+below the detection limit are excluded. `is_monoallelic` alone describes
+the source material and does not guarantee an exact restriction.
+
+Use the same release for both arguments to `exclude_training_pairs`.
+It ignores modifications when matching base sequences and keeps other MHC
+molecules distinct. Include every training source relevant to your task.
+A split can be empty after selection. In v24 all 472 non-test mono-allelic
+Class II MS samples are in training. Report the denominator before computing
+a validation metric.
+
+The pMHC selector requires `measurement_relation == "exact"`, verified units,
+finite values and a positive concentration, time or rate. A legacy equals
+sign can coexist with an unreported operator. Use `pmhc_assays()` to study
+bounds, intervals, zero readouts and suspect units, keeping the endpoint,
+relation and review status together. The release represents dissociation
+half-life in hours. The training-bundle selector below uses minutes.
+A new reader cannot retroactively update a frozen release's unit reviews.
+
+Use `processing_assays(finite_in_range_only=True)` and
+`receptor_assays(finite_in_range_only=True)` for finite measurements with
+percentage endpoints restricted to 0–100. The default reads retain all
+reported values. Unknown or discontinuous processing coordinates are null
+in new builds. For bulk protein joins, `protein_abundance_log2_normalized`
+carries CCLE bridge-normalized log2 ratios separately from
+`protein_log2_intensity`. The peptide join reports the maximum available
+log2 value across matching proteins for each of these quantities.
+
+### Reviewing incomplete Class II typing
+
+```python
+from hitlist.mhc_genotypes import lookup_cell_line_genotype
+
+match = lookup_cell_line_genotype("MCF-7", mhc_class="II", include_null_hosts=True)
+molecules = match.paired_alleles
+pending = match.class_ii_pairing_gaps
+```
+
+Each gap identifies the reported beta chain, required alpha locus,
+separately reported alpha chains and evidence reference. An empty alpha
+tuple means this catalog has no compatible, line-specific typing for that
+record. Never generate a Cartesian product of the loci. Select
+`require_paired_class_ii=True` to filter the older `alleles` interface as well.
+
+The [MCF-7](https://www.cytion.com/it/product/data-sheet/76da26aaa08447618aa457ae181184a0#page=6),
+[RPMI-8226](https://www.cytion.com/es/product/data-sheet/646a01a494264eccb8f078ab59332d5e#page=5)
+and [SW620](https://www.cytion.com/it/product/data-sheet/1fa48912c1974c118dea898699b28309#page=5)
+typing tables and [MDA-MB-231 Table 3](https://pmc.ncbi.nlm.nih.gov/articles/PMC13800277/#biology-15-02059-t003)
+report alleles by locus. Those records do not establish phase for the eight
+remaining beta calls with separately typed alpha chains.
+
 ## Reviewed binding restrictions
 
 From 2.174.0, use the full binding input when selecting a class.

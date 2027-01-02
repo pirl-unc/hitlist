@@ -104,6 +104,20 @@ class NormalizedMhcToken:
 
 
 @dataclass(frozen=True)
+class ClassIIPairingGap:
+    """A reported beta chain whose specific alpha partner is not established.
+
+    The alpha calls are line- and locus-specific evidence only. They are
+    unphased, even if a single chain is listed.
+    """
+
+    beta_chain: str
+    required_alpha_locus: str
+    unphased_alpha_chains: tuple[str, ...]
+    evidence_reference: str
+
+
+@dataclass(frozen=True)
 class GenotypeMatch:
     """Curated genotype match for a canonical cell line or animal strain."""
 
@@ -124,6 +138,12 @@ class GenotypeMatch:
     monoallelic_host_classes: tuple[str, ...] = ()
     monoallelic_panel_alleles: tuple[str, ...] = ()
     unresolved_alleles: tuple[str, ...] = ()
+    class_ii_pairing_gaps: tuple[ClassIIPairingGap, ...] = ()
+
+    @property
+    def paired_alleles(self) -> tuple[str, ...]:
+        """Selected molecules excluding DP and DQ chains without a confirmed partner."""
+        return tuple(a for a in self.alleles if a not in self.unpaired_class_ii_alleles)
 
     @property
     def reported_alleles(self) -> tuple[str, ...]:
@@ -368,6 +388,58 @@ def parse_mhc_allele_list(
     return tuple(sorted(alleles))
 
 
+def _unphased_typing(name: str, entry: dict) -> dict[str, ClassIIPairingGap]:
+    """Index unphased locus evidence by an existing standalone beta call."""
+    evidence: dict[str, ClassIIPairingGap] = {}
+    reviews = entry.get("unphased_class_ii_typing", [])
+    if not isinstance(reviews, list) or not all(isinstance(r, dict) for r in reviews):
+        raise ValueError(f"{name}: expected a list of unphased typing records")
+    for review in reviews:
+        betas = review.get("beta_chains")
+        alphas = review.get("alpha_chains")
+        ref = review.get("evidence_reference")
+        if not (
+            isinstance(betas, list)
+            and betas
+            and isinstance(alphas, list)
+            and alphas
+            and all(isinstance(a, str) for a in alphas)
+            and len(set(alphas)) == len(alphas)
+            and isinstance(ref, str)
+            and ref.strip()
+        ):
+            raise ValueError(f"{name}: incomplete unphased Class II typing")
+        for beta in betas:
+            if (
+                not isinstance(beta, str)
+                or beta not in entry.get("class_ii_alleles", ())
+                or beta in evidence
+                or not re.fullmatch(r"HLA-D[PQ]B1\*\d+:\d+", beta)
+            ):
+                raise ValueError(f"{name}: invalid or duplicate unpaired beta chain {beta}")
+            locus = beta.split("*")[0].replace("B1", "A1")
+            if any(not re.fullmatch(rf"{locus}\*\d+:\d+", a) for a in alphas):
+                raise ValueError(f"{name}: expected standalone {locus} calls for {beta}")
+            evidence[beta] = ClassIIPairingGap(beta, locus, tuple(alphas), ref)
+    return evidence
+
+
+def _pairing_gaps(
+    name: str, entry: dict, unpaired: tuple[str, ...]
+) -> tuple[ClassIIPairingGap, ...]:
+    evidence = _unphased_typing(name, entry)
+    return tuple(
+        evidence.get(beta)
+        or ClassIIPairingGap(
+            beta,
+            beta.split("*")[0].replace("B1", "A1"),
+            (),
+            str(entry.get("evidence_reference", "")),
+        )
+        for beta in unpaired
+    )
+
+
 @cache
 def load_reference_mhc_genotypes(registry_path: Path | None = None) -> dict:
     """Load and validate :file:`hitlist/data/reference_mhc_genotypes.yaml`."""
@@ -375,6 +447,7 @@ def load_reference_mhc_genotypes(registry_path: Path | None = None) -> dict:
     if not isinstance(data, dict) or "cell_lines" not in data or "strains" not in data:
         raise ValueError("reference_mhc_genotypes.yaml must define 'cell_lines' and 'strains'")
     for name, entry in data["cell_lines"].items():
+        _unphased_typing(name, entry)
         if "unresolved_alleles" not in entry:
             continue
         disputed = entry["unresolved_alleles"]
@@ -609,6 +682,7 @@ def lookup_cell_line_genotype(
         typing_method=str(entry.get("typing_method", "") or ""),
         typing_confidence=str(entry.get("typing_confidence", "") or ""),
         unpaired_class_ii_alleles=unpaired_c2,
+        class_ii_pairing_gaps=_pairing_gaps(canonical, entry, unpaired_c2),
         monoallelic_host_classes=host_classes,
         monoallelic_panel_alleles=panel_alleles,
         unresolved_alleles=tuple(a for a in alleles if a in unresolved),

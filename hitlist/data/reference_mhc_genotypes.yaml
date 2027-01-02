@@ -227,6 +227,11 @@ cell_lines:
     typing_method: molecular_sbt
     typing_confidence: high
   MCF-7:
+    # Separately typed loci, no phase or expressed molecule inferred (#1892).
+    unphased_class_ii_typing:
+    - beta_chains: [HLA-DQB1*02:01]
+      alpha_chains: [HLA-DQA1*01:02, HLA-DQA1*05:01]
+      evidence_reference: "https://www.cytion.com/it/product/data-sheet/76da26aaa08447618aa457ae181184a0#page=6"
     species: Homo sapiens
     synonyms:
     - MCF-7
@@ -918,6 +923,11 @@ cell_lines:
     typing_method: literature_curated
     typing_confidence: high
   SW620:
+    # Separately typed loci, no phase or expressed molecule inferred (#1892).
+    unphased_class_ii_typing:
+    - beta_chains: [HLA-DQB1*05:01, HLA-DQB1*06:03]
+      alpha_chains: [HLA-DQA1*01:01, HLA-DQA1*01:03]
+      evidence_reference: "https://www.cytion.com/it/product/data-sheet/1fa48912c1974c118dea898699b28309#page=5"
     species: Homo sapiens
     synonyms:
     - SW620
@@ -1795,6 +1805,11 @@ cell_lines:
     evidence_reference: Human cell line MOLT-4 (Cellosaurus CVCL_0013, CC BY 4.0); verified HLA typing
       (IPD-IMGT/HLA=11094; PubMed=15748285).
   RPMI-8226:
+    # Separately typed loci, no phase or expressed molecule inferred (#1892).
+    unphased_class_ii_typing:
+    - beta_chains: [HLA-DQB1*02:01, HLA-DQB1*02:02]
+      alpha_chains: [HLA-DQA1*02:01, HLA-DQA1*05:01]
+      evidence_reference: "https://www.cytion.com/es/product/data-sheet/646a01a494264eccb8f078ab59332d5e#page=5"
     species: Homo sapiens
     cvcl: CVCL_0014
     synonyms:
@@ -2272,6 +2287,14 @@ cell_lines:
     evidence_reference: Human cell line NCI-H1299 (Cellosaurus CVCL_0060, CC BY 4.0); verified HLA typing
       (PubMed=26589293).
   MDA-MB-231:
+    # Separately typed loci, no phase or expressed molecule inferred (#1892).
+    unphased_class_ii_typing:
+    - beta_chains: [HLA-DQB1*03:01]
+      alpha_chains: [HLA-DQA1*05:05, HLA-DQA1*02:01]
+      evidence_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC13800277/#biology-15-02059-t003"
+    - beta_chains: [HLA-DPB1*17:01, HLA-DPB1*02:01]
+      alpha_chains: [HLA-DPA1*02:01, HLA-DPA1*01:03]
+      evidence_reference: "https://pmc.ncbi.nlm.nih.gov/articles/PMC13800277/#biology-15-02059-t003"
     species: Homo sapiens
     cvcl: CVCL_0062
     synonyms:
@@ -2308,7 +2331,8 @@ cell_lines:
     typing_confidence: high
     evidence_reference: Human cell line MDA-MB-231 (Cellosaurus CVCL_0062, CC BY 4.0); verified HLA typing
       (PubMed=15748285; DQA1*02:01 cis partner of DRB1*07:01-DQB1*02:02 confirmed in PubMed=25960936;
-      DPA1 and second DQA1 untyped).
+      DPA1 and second DQA1 absent from that record). Separate DPA1 and DQA1 calls in Table 3 of
+      PMC13800277 do not establish phase for the remaining chains.
   MV4-11:
     species: Homo sapiens
     cvcl: CVCL_0064

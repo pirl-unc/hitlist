@@ -758,3 +758,12 @@ positions that distinguish the alternatives. Retain reported labels and keep
 unresolved calls out of automatic full-genotype recovery. See
 [#1871](https://github.com/pirl-unc/hitlist/issues/1871) and the
 [reference and recovery tests](../tests/test_cell_line_hla_and_expression_audit_1818.py).
+
+### 2027-01-01 · Release collation · A populated profile contained only NaNs
+
+The CCLE protein source stores normalized log2 abundance, while another
+source supplies log2 intensity. Reading just the intensity field retained
+all 66,074 CCLE keys but lost every measurement. Check each source's finite
+values, units and both sample and peptide joins alongside counts and foreign
+keys. The [regression tests](../tests/test_release_sanity_1893.py) exercise
+negative and zero normalized values separately from intensity.

@@ -3575,6 +3575,7 @@ def _write_expression_table(
                             "gene_symbol",
                             "uniprot_acc",
                             "log2_intensity",
+                            "abundance_log2_normalized",
                         )
                         if c in avail
                     ]
@@ -3646,11 +3647,25 @@ def _write_expression_table(
                                 if "n_fractions_in_run" in bp_df.columns
                                 else pd.Series("", index=bp_df.index, dtype="string")
                             )
-                            bp_df["_l2"] = (
-                                pd.to_numeric(bp_df["log2_intensity"], errors="coerce")
-                                if "log2_intensity" in bp_df.columns
-                                else np.nan
+                            # CCLE reports normalized log2 abundance. Do not mix this scale
+                            # with log2 intensity during aggregation or in the intensity column.
+                            for column in ("log2_intensity", "abundance_log2_normalized"):
+                                bp_df[column] = pd.to_numeric(
+                                    bp_df.get(column, np.nan), errors="coerce"
+                                )
+                            intensities = bp_df["log2_intensity"]
+                            normalized = bp_df["abundance_log2_normalized"]
+                            bp_df["_quantity"] = np.where(
+                                intensities.notna(),
+                                "protein_log2_intensity",
+                                "protein_abundance_log2_normalized",
                             )
+                            bp_df["_l2"] = intensities.fillna(normalized)
+                            bp_df = bp_df.loc[np.isfinite(bp_df["_l2"])].copy()
+                            if bp_df.empty:
+                                raise ValueError(
+                                    "Bulk protein profiles have no finite abundance values"
+                                )
                             # When a (source, profile) contains multiple protease / fractionation
                             # runs (e.g. Bekker-Jensen HeLa Trypsin 14/39/46/70f + LysC/GluC/Chymo),
                             # select the single deepest Trypsin arm so each profile is 1:1 per protein.
@@ -3670,9 +3685,13 @@ def _write_expression_table(
                                 chosen_parts.append(grp)
                             bp_sel = pd.concat(chosen_parts, ignore_index=True)
                             # Deduplicate any remaining ties on (profile, source, accession, gene).
+                            if bp_sel.groupby(["_prof", "_src"])["_quantity"].nunique().gt(1).any():
+                                raise ValueError(
+                                    "Mixed protein abundance scales in a single source profile"
+                                )
                             if bp_sel.duplicated(["_prof", "_src", "_acc", "_gene"]).any():
                                 bp_sel = bp_sel.groupby(
-                                    ["_prof", "_src", "_acc", "_gene"],
+                                    ["_prof", "_src", "_acc", "_gene", "_quantity"],
                                     as_index=False,
                                     sort=False,
                                 ).agg({"_l2": "median"})
@@ -3707,7 +3726,7 @@ def _write_expression_table(
                                     pa.array(bp_sel["_prof"].tolist(), type=pa.string()),
                                     pa.array(["bulk_protein"] * n, type=pa.string()),
                                     pa.array(bp_sel["_src"].tolist(), type=pa.string()),
-                                    pa.array(["protein_log2_intensity"] * n, type=pa.string()),
+                                    pa.array(bp_sel["_quantity"], type=pa.string()),
                                     pa.array(gids, type=pa.string()),
                                     pa.array(bp_sel["_gene"].tolist(), type=pa.string()),
                                     pa.array([""] * n, type=pa.string()),
@@ -3715,7 +3734,13 @@ def _write_expression_table(
                                     l2_pa,
                                     pa.nulls(n, type=pa.float32()),
                                     pa.nulls(n, type=pa.float32()),
-                                    l2_pa,
+                                    pa.array(
+                                        bp_sel["_l2"].where(
+                                            bp_sel["_quantity"].eq("protein_log2_intensity")
+                                        ),
+                                        type=pa.float32(),
+                                        from_pandas=True,
+                                    ),
                                     pa.nulls(n, type=pa.float32()),
                                 ],
                                 schema=EXPRESSION_SCHEMA,
@@ -4107,6 +4132,7 @@ def _stream_bundle_mhc_ms(
         )
         if c in avail
     ]
+    untyped_restrictions: dict[int, str] = {}
     n_emitted = 0
     allele_cache: dict[str, tuple[list[int], str, str]] = {}
 
@@ -4325,6 +4351,26 @@ def _stream_bundle_mhc_ms(
             sample_row = samples.row(sid)
             sample_ids.append(sid)
             peps_out.append(pep)
+            # Keep sample identity stable when the observation source reports
+            # several serotypes under one untyped host (e.g. PMID 26154972).
+            if (
+                sample_row["is_monoallelic"]
+                and not sample_row["mhc_ids"]
+                and aset_tok
+                and untyped_restrictions.setdefault(sid, aset_tok) != aset_tok
+            ):
+                sample_row["is_monoallelic"] = False
+            # A reported restriction outside a declared complete set makes the
+            # set incomplete. A prediction alone cannot change a genotype.
+            if (
+                mids
+                and not pred_flags[i]
+                and sample_row["mhc_ids"]
+                and sample_row["mhc_allele_set_completeness"] == "complete"
+                and any(mid not in sample_row["mhc_ids"] for mid in mids)
+            ):
+                sample_row["mhc_allele_set_completeness"] = "partial_subset"
+                sample_row["is_monoallelic"] = False
             # Inherit samples.mhc_ids (null override) when identical; emit explicit override when differing.
             if mids == sample_row["mhc_ids"] or not mids:
                 row_mhc_ids.append(None)
@@ -5661,6 +5707,7 @@ def _stream_quantitative_ms(
             "biological_replicate",
             "technical_replicate",
             "run_id",
+            "mhc_allele_set",
             "measured_pool",
             "acquisition_mode",
             "peptide",
@@ -5689,6 +5736,7 @@ def _stream_quantitative_ms(
     total_qms_rows = int(pf.metadata.num_rows)
     primary_winner_flags = bytearray(total_qms_rows)
     sample_ev_sets: dict[str, set[str]] = defaultdict(set)
+    sample_targets: dict[str, set[str]] = defaultdict(set)
     sample_has_detected: set[str] = set()
     best_by_group: dict[bytes, tuple[tuple[int, float, int, int, str], int]] = {}
     skey_to_int: dict[str, int] = {}
@@ -5709,6 +5757,7 @@ def _stream_quantitative_ms(
         p1_treps = _df_str_col(p1_df, "technical_replicate")
         p1_rids = _df_str_col(p1_df, "run_id")
         p1_pools = _df_str_col(p1_df, "measured_pool")
+        p1_targets = _df_str_col(p1_df, "mhc_allele_set")
         p1_acqs = _df_str_col(p1_df, "acquisition_mode")
         p1_peps = [p.strip().upper() for p in _df_str_col(p1_df, "peptide")]
         p1_pf_ex = _df_str_col(p1_df, "peptide_proforma")
@@ -5778,6 +5827,8 @@ def _stream_quantitative_ms(
                 )
                 p1_ev_cache[ekey] = rev
             sample_ev_sets[skey].add(rev)
+            if p1_targets[i]:
+                sample_targets[skey].add(p1_targets[i])
 
             sid_int = skey_to_int.get(skey)
             if sid_int is None:
@@ -6050,6 +6101,14 @@ def _stream_quantitative_ms(
 
             sid = samples.lookup(skey)
             if sid is None:
+                # Per-peptide targets can differ within a single quantitative
+                # injection. Resolve the union before writing any inherited IDs.
+                row_targets = mids
+                if not is_bulk and len(sample_targets[skey]) > 1:
+                    targets = ";".join(sorted(sample_targets[skey]))
+                    mids, res_stat, cat_cls = mhc_builder.resolve_allele_set(
+                        targets, is_untyped_modality=True
+                    )
                 pm = pmids[i]
                 yr = (
                     (pmid_to_year.get(pm) if pm is not None else None)
@@ -6398,10 +6457,10 @@ def _stream_quantitative_ms(
                     mhc_ids=mids,
                     mhc_class=mhc_cls,
                     mhc_resolution_status=res_stat,
-                    is_monoallelic=is_mono_q,
+                    is_monoallelic=is_mono_q and len(mids) <= 1,
                     has_predicted_restriction=has_pred_q,
                     mhc_allele_set_completeness=comp_q,
-                    mhc_typing_resolution=tres_q,
+                    mhc_typing_resolution="multi_allele" if len(mids) > 1 else tres_q,
                     allele_pairing_status=pair_q,
                     mhc_capture_locus=clocus_q,
                     capture_clone=cclone_q,
@@ -6449,6 +6508,7 @@ def _stream_quantitative_ms(
                     temperature_c=temps[i],
                     incubation_time_min=incubs[i],
                 )
+                mids = row_targets
             sample_row = samples.row(sid)
             oid = next(obs_counter)
             pep = peps[i]
@@ -8393,7 +8453,9 @@ def _stream_processing_assays(
                 )
                 b_proc["substrate_protein_id"].append(sub_pid)
                 b_proc["precursor_peptide"].append(precs[i])
-                b_proc["cleavage_site"].append(starts[i])
+                # Source adapters use -1 when no contiguous coordinate exists.
+                start = starts[i]
+                b_proc["cleavage_site"].append(start if start is not None and start > 0 else None)
                 b_proc["endpoint"].append(ep or pw)
                 b_proc["value"].append(val)
                 b_proc["qualifier"].append(quals[i] or "=")

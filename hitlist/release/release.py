@@ -55,6 +55,7 @@ from .vocab import (
 )
 
 pc: Any = _pa_compute
+_ProteinValues = tuple[float | None, float | None, float | None, float | None]
 
 _ROW_GROUP_SIZE: int = 250_000
 
@@ -329,6 +330,40 @@ def write_release(
         raise
 
     return manifest
+
+
+def exclude_training_pairs(validation: pa.Table, training: pa.Table) -> pa.Table:
+    """Exclude validation rows whose bare peptide and MHC molecule occur in training.
+
+    Parameters
+    ----------
+    validation, training
+        Strict observations from the same release. Each table must contain
+        a nonempty peptide sequence and scalar mhc_id on each row. Pass the
+        actual training population, including other endpoints if applicable.
+
+    Returns
+    -------
+    pyarrow.Table
+        Remaining validation observations in input order. All modifications
+        of a shared base sequence on the same molecule are considered shared.
+        The release and its split assignments are unchanged.
+    """
+
+    def keys(rows: pa.Table) -> pa.ChunkedArray:
+        mid, peptide = rows["mhc_id"], rows["peptide"]
+        if (
+            not pa.types.is_integer(mid.type)
+            or mid.null_count
+            or peptide.null_count
+            or pc.any(pc.equal(peptide, "")).as_py()
+        ):
+            raise ValueError("Each row must have a peptide and an integer mhc_id")
+        return pc.binary_join_element_wise(
+            pc.cast(mid, pa.string()), pc.cast(peptide, pa.string()), "|"
+        )
+
+    return validation.filter(pc.invert(pc.is_in(keys(validation), value_set=keys(training))))
 
 
 class HitlistRelease:
@@ -921,6 +956,150 @@ class HitlistRelease:
             if requested_cols is not None:
                 tbl = tbl.select(requested_cols)
         return tbl
+
+    def _single_molecule_rows(self, table: pa.Table, *, mono: bool) -> pa.Table:
+        """Keep standard peptide sequences on one concordant wild-type molecule."""
+        samples = self.samples
+        indices = pc.index_in(table["sample_id"], value_set=samples["sample_id"])
+        inherited = pc.take(samples["mhc_ids"], indices)
+        explicit = table["mhc_ids"]
+        targets = pc.if_else(pc.is_null(explicit), inherited, explicit)
+        keep = pc.and_(
+            pc.equal(pc.list_value_length(targets), 1),
+            pc.match_substring_regex(table["peptide"], "^[ACDEFGHIKLMNPQRSTVWY]+$"),
+        )
+        if mono:
+            keep = pc.and_(keep, pc.equal(pc.list_value_length(inherited), 1))
+            keep = pc.and_(
+                keep, pc.equal(pc.take(samples["mhc_resolution_status"], indices), "resolved")
+            )
+        selected = table.filter(keep)
+        molecule = pc.list_element(pc.filter(targets, keep), 0)
+        mhc_indices = pc.index_in(molecule, value_set=self.mhc["mhc_id"])
+        classes = pc.take(samples["mhc_class"], pc.filter(indices, keep))
+        valid = pc.and_(
+            pc.invert(pc.take(self.mhc["is_mutant"], mhc_indices)),
+            pc.equal(pc.take(self.mhc["mhc_class"], mhc_indices), classes),
+        )
+        if mono:
+            valid = pc.and_(
+                valid, pc.equal(molecule, pc.list_element(pc.filter(inherited, keep), 0))
+            )
+        return selected.drop(["mhc_ids"]).append_column("mhc_id", molecule).filter(valid)
+
+    def strict_monoallelic_ms(
+        self,
+        *,
+        splits: Sequence[str] = ("train",),
+        mhc_classes: Sequence[str] | None = None,
+    ) -> pa.Table:
+        """Select admitted primary detections on one resolved, wild-type MHC molecule.
+
+        Parameters
+        ----------
+        splits
+            Sample splits to include. Defaults to training only.
+        mhc_classes
+            Optional class filter. Class II refers to the resolved heterodimer.
+
+        Returns
+        -------
+        pyarrow.Table
+            One row per retained observation with its scalar effective MHC ID.
+            Retains modified peptides with standard base residues and their ProForma.
+            Excludes predicted restrictions, contaminants, censored detections,
+            incomplete typing and disagreements between sample and observation.
+        """
+        ids = self.filter_sample_ids(
+            splits=splits,
+            mhc_classes=mhc_classes,
+            ms_scopes=("mhc_elution",),
+            monoallelic_only=True,
+            exclude_predicted_restriction=True,
+            allele_set_completeness=("complete",),
+        )
+        tbl = self.mhc_ms_peptides(
+            sample_ids=ids,
+            primary_precursors_only=True,
+            detected_only=True,
+            exclude_predicted_restriction=True,
+            exclude_contaminants=True,
+            columns=(
+                "obs_id",
+                "sample_id",
+                "mhc_ids",
+                "peptide",
+                "peptide_proforma",
+                "source_record_id",
+                "ms_id_evidence",
+                "ms_confidence_tier",
+                "eligibility_status",
+                "is_below_lod",
+            ),
+        )
+        admitted = pc.and_(
+            pc.equal(tbl["eligibility_status"], "admitted"), pc.invert(tbl["is_below_lod"])
+        )
+        return self._single_molecule_rows(tbl.filter(admitted), mono=True)
+
+    def exact_pmhc_assays(
+        self,
+        endpoint: str,
+        *,
+        splits: Sequence[str] = ("train",),
+        mhc_classes: Sequence[str] | None = None,
+    ) -> pa.Table:
+        """Select exact measurements of a single endpoint on one wild-type molecule.
+
+        Parameters
+        ----------
+        endpoint
+            A quantitative affinity endpoint, dissociation half-life (t_half),
+            melting temperature (tm), or dissociation rate (k_off).
+        splits
+            Sample splits to include. Defaults to training only.
+        mhc_classes
+            Optional class filter.
+
+        Returns
+        -------
+        pyarrow.Table
+            Standard base sequences, ProForma and the scalar effective MHC ID
+            with finite, unit-verified measurements. Uses the frozen release's
+            review status and excludes unknown operators, bounds and intervals.
+        """
+        units = dict.fromkeys(QUANTITATIVE_AFFINITY_ENDPOINTS, "nM")
+        units.update(t_half="hours", tm="celsius", k_off="1/s")
+        if endpoint not in units:
+            raise ValueError(f"Expected one of {sorted(units)}, got {endpoint!r}")
+        tbl = self.pmhc_assays(
+            sample_ids=self.filter_sample_ids(splits=splits, mhc_classes=mhc_classes),
+            columns=(
+                "obs_id",
+                "sample_id",
+                "mhc_ids",
+                "peptide",
+                "peptide_proforma",
+                "source_record_id",
+                "endpoint",
+                "unit",
+                "unit_review_status",
+                "measurement_relation",
+                "value",
+                "is_below_lod",
+            ),
+        )
+        keep = pc.and_(pc.is_finite(tbl["value"]), pc.invert(tbl["is_below_lod"]))
+        if endpoint != "tm":
+            keep = pc.and_(keep, pc.greater(tbl["value"], 0))
+        for column, expected in (
+            ("endpoint", endpoint),
+            ("unit", units[endpoint]),
+            ("unit_review_status", "verified"),
+            ("measurement_relation", "exact"),
+        ):
+            keep = pc.and_(keep, pc.equal(tbl[column], expected))
+        return self._single_molecule_rows(tbl.filter(keep), mono=False)
 
     def binding_source_disposition(self, source: str | None = None) -> dict[str, Any]:
         """Return aggregate public binding-archive disposition metadata from ``manifest.json`` (#1816).
@@ -1549,6 +1728,26 @@ class HitlistRelease:
             tbl = tbl.select(requested_cols)
         return tbl
 
+    def _read_assay_measurements(
+        self,
+        table_name: str,
+        *,
+        finite_in_range_only: bool,
+        columns: Iterable[str] | None,
+        **filters: Any,
+    ) -> pa.Table:
+        requested = _normalize_str_values(columns, param="columns")
+        read_cols = requested
+        if finite_in_range_only and requested is not None:
+            read_cols = list(dict.fromkeys([*requested, "unit", "value"]))
+        table = self.read_table(table_name, columns=read_cols, **filters)
+        if finite_in_range_only:
+            v = table["value"]
+            percentage = pc.match_substring_regex(table["unit"], "^(%$|percent(_|$))")
+            in_range = pc.and_(pc.greater_equal(v, 0), pc.less_equal(v, 100))
+            table = table.filter(pc.and_(pc.is_finite(v), pc.or_(pc.invert(percentage), in_range)))
+        return table.select(requested) if requested is not None else table
+
     def processing_assays(
         self,
         *,
@@ -1556,9 +1755,12 @@ class HitlistRelease:
         columns: Iterable[str] | None = None,
         exclude_training_set_overlap: Iterable[str] | None = None,
         exclude_overlap_flags: Iterable[str] | None = None,
+        finite_in_range_only: bool = False,
     ) -> pa.Table:
-        return self.read_table(
+        """Optionally require finite values and percentage measurements in [0, 100]."""
+        return self._read_assay_measurements(
             "processing_assays.parquet",
+            finite_in_range_only=finite_in_range_only,
             sample_ids=sample_ids,
             columns=columns,
             exclude_training_set_overlap=exclude_training_set_overlap,
@@ -1572,9 +1774,12 @@ class HitlistRelease:
         columns: Iterable[str] | None = None,
         exclude_training_set_overlap: Iterable[str] | None = None,
         exclude_overlap_flags: Iterable[str] | None = None,
+        finite_in_range_only: bool = False,
     ) -> pa.Table:
-        return self.read_table(
+        """Optionally require finite values and percentage measurements in [0, 100]."""
+        return self._read_assay_measurements(
             "receptor_assays.parquet",
+            finite_in_range_only=finite_in_range_only,
             sample_ids=sample_ids,
             columns=columns,
             exclude_training_set_overlap=exclude_training_set_overlap,
@@ -1981,7 +2186,8 @@ class HitlistRelease:
     ) -> pa.Table:
         """Join samples strictly to steady-state MS proteomics (``modality == 'bulk_protein'``, #1802).
 
-        Reserves ``protein_abundance``, ``protein_log2_intensity``, and ``protein_ppm``
+        Reserves ``protein_abundance``, ``protein_log2_intensity``, ``protein_ppm``,
+        and ``protein_abundance_log2_normalized``
         exclusively for measured steady-state whole-cell MS proteomics (never RNA TPM or
         turnover-free ``protein_synthesis_rate``), preserving ``NULL`` / ``NaN`` missingness.
         """
@@ -1997,6 +2203,7 @@ class HitlistRelease:
                 pa.field("protein_abundance", pa.float32(), nullable=True),
                 pa.field("protein_log2_intensity", pa.float32(), nullable=True),
                 pa.field("protein_ppm", pa.float32(), nullable=True),
+                pa.field("protein_abundance_log2_normalized", pa.float32(), nullable=True),
             ]
         )
         gids = _normalize_str_values(gene_ids, param="gene_ids", strip_version=True)
@@ -2074,9 +2281,8 @@ class HitlistRelease:
             strict=True,
         ):
             qt_s = str(qt)
-            lin_abund = val if qt_s == "protein_abundance" else None
             by_prof.setdefault(str(p), []).append(
-                (str(src), qt_s, str(gid), str(gname), str(acc), lin_abund, l2_v, ppm_v)
+                (str(src), qt_s, str(gid), str(gname), str(acc), val, l2_v, ppm_v)
             )
 
         out_sid: list[int] = []
@@ -2089,8 +2295,9 @@ class HitlistRelease:
         out_pa: list[float | None] = []
         out_l2: list[float | None] = []
         out_ppm: list[float | None] = []
+        out_normalized: list[float | None] = []
         for sid, _prof, _tier, _bk, bp in links:
-            for src, qt, gid, gname, acc, lin_abund, l2_v, ppm_v in by_prof.get(bp, ()):
+            for src, qt, gid, gname, acc, val, l2_v, ppm_v in by_prof.get(bp, ()):
                 out_sid.append(sid)
                 out_bp.append(bp)
                 out_src.append(src)
@@ -2098,7 +2305,8 @@ class HitlistRelease:
                 out_gid.append(gid)
                 out_gn.append(gname)
                 out_acc.append(acc)
-                out_pa.append(lin_abund)
+                out_pa.append(val if qt == "protein_abundance" else None)
+                out_normalized.append(val if qt == "protein_abundance_log2_normalized" else None)
                 out_l2.append(l2_v)
                 out_ppm.append(ppm_v)
 
@@ -2114,6 +2322,7 @@ class HitlistRelease:
                 pa.array(out_pa, type=pa.float32()),
                 pa.array(out_l2, type=pa.float32()),
                 pa.array(out_ppm, type=pa.float32()),
+                pa.array(out_normalized, type=pa.float32()),
             ],
             schema=schema,
         )
@@ -2146,7 +2355,7 @@ class HitlistRelease:
            scales populate ``relative_protein_synthesis_rate``. Missing ``NaN`` entries are
            never coerced to ``0.0``.
         3. **Steady-state MS proteomics** (``protein_abundance``, ``protein_log2_intensity``,
-           ``protein_ppm``): joined exclusively from ``modality='bulk_protein'`` via
+           ``protein_ppm``, ``protein_abundance_log2_normalized``): joined exclusively from ``modality='bulk_protein'`` via
            ``samples.bulk_protein_profile_id`` and never populated from RNA or synthesis rate.
         """
         schema = pa.schema(
@@ -2170,6 +2379,7 @@ class HitlistRelease:
                 pa.field("protein_abundance", pa.float64(), nullable=True),
                 pa.field("protein_log2_intensity", pa.float64(), nullable=True),
                 pa.field("protein_ppm", pa.float64(), nullable=True),
+                pa.field("protein_abundance_log2_normalized", pa.float64(), nullable=True),
             ]
         )
         sid_list = (
@@ -2443,9 +2653,9 @@ class HitlistRelease:
             str,
             tuple[
                 str,
-                dict[str, tuple[float | None, float | None, float | None]],
-                dict[str, tuple[float | None, float | None, float | None]],
-                dict[str, tuple[float | None, float | None, float | None]],
+                dict[str, _ProteinValues],
+                dict[str, _ProteinValues],
+                dict[str, _ProteinValues],
             ],
         ] = {}
         if bp_profiles and (all_needed_accs or all_needed_gids or all_needed_gnames):
@@ -2476,9 +2686,9 @@ class HitlistRelease:
                     dict[
                         str,
                         tuple[
-                            dict[str, tuple[float | None, float | None, float | None]],
-                            dict[str, tuple[float | None, float | None, float | None]],
-                            dict[str, tuple[float | None, float | None, float | None]],
+                            dict[str, _ProteinValues],
+                            dict[str, _ProteinValues],
+                            dict[str, _ProteinValues],
                         ],
                     ],
                 ] = {}
@@ -2514,12 +2724,19 @@ class HitlistRelease:
                     ppm_f = (
                         float(ppm_v) if ppm_v is not None and math.isfinite(float(ppm_v)) else None
                     )
-                    if lin_a is None and l2_f is None and ppm_f is None:
+                    normalized = (
+                        float(val)
+                        if qt == "protein_abundance_log2_normalized"
+                        and val is not None
+                        and math.isfinite(float(val))
+                        else None
+                    )
+                    if lin_a is None and l2_f is None and ppm_f is None and normalized is None:
                         continue
                     src_bucket = per_prof_src.setdefault(str(p), {}).setdefault(
                         str(src), ({}, {}, {})
                     )
-                    rec_vals = (lin_a, l2_f, ppm_f)
+                    rec_vals = (lin_a, l2_f, ppm_f, normalized)
                     if acc_s:
                         src_bucket[0][acc_s] = rec_vals
                     if gid_s:
@@ -2599,9 +2816,10 @@ class HitlistRelease:
             pa_val: float | None = None
             l2_val: float | None = None
             ppm_val: float | None = None
+            norm_val: float | None = None
             if bp and bp in bp_by_prof:
                 bp_src, acc_map, gid_bp_map, gn_bp_map = bp_by_prof[bp]
-                matched_recs: list[tuple[float | None, float | None, float | None]] = []
+                matched_recs: list[_ProteinValues] = []
                 seen_keys: set[str] = set()
                 for acc in accs:
                     if acc in acc_map and acc not in seen_keys:
@@ -2622,6 +2840,7 @@ class HitlistRelease:
                     lin_vals = [r[0] for r in matched_recs if r[0] is not None]
                     l2_vals = [r[1] for r in matched_recs if r[1] is not None]
                     ppm_vals = [r[2] for r in matched_recs if r[2] is not None]
+                    norm_val = max((r[3] for r in matched_recs if r[3] is not None), default=None)
                     if lin_vals:
                         pa_val = float(sum(lin_vals))
                     if l2_vals:
@@ -2647,6 +2866,7 @@ class HitlistRelease:
                 pa_val,
                 l2_val,
                 ppm_val,
+                norm_val,
             )
 
         rows = [pair_cache[(sid, pep)] for sid, pep in zip(sid_list, pep_list, strict=True)]
@@ -2671,6 +2891,7 @@ class HitlistRelease:
                 pa.array([r[14] for r in rows], type=pa.float64()),
                 pa.array([r[15] for r in rows], type=pa.float64()),
                 pa.array([r[16] for r in rows], type=pa.float64()),
+                pa.array([r[17] for r in rows], type=pa.float64()),
             ],
             schema=schema,
         )
