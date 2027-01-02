@@ -3389,3 +3389,13 @@ uses the current bundle after checking it against the v24 manifest. An
 explicit bundle path suppressed automatic discovery of optional sources,
 so the incomplete 718-molecule trial was stopped. The full build resolves
 905 molecules. Formatting, lint and 48 focused tests passed locally.
+
+[PR #1894](https://github.com/pirl-unc/hitlist/pull/1894) links both issues.
+The first full scratch build verified 44,714 common samples, zero split drift,
+66,074 source-matched CCLE values and five unit review changes with zero
+numeric rewrites. Independent SQL counts agreed with the strict readers.
+Source reconciliation traced the remaining 22 direct restriction differences
+to two groups of migrated MS non-detections. Reuse the same completeness
+rule there. A row-group regression passed for both paths, including the
+prediction-only control. Recheck these groups after the final rebuild and
+record the full suite, CI and deployment results in the PR.

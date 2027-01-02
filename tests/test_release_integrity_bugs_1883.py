@@ -793,6 +793,21 @@ def test_mixed_sample_restrictions_and_unknown_coordinates_1893(tmp_path: Path):
     pq.write_table(
         pa.Table.from_pylist(rows), bundle / "mhc_ligand_ms_observations.parquet", row_group_size=1
     )
+    # Undetected observations use a separate migration path, also grouped by sample.
+    negatives = [
+        dict(
+            meta,
+            peptide="PEPTIDEK",
+            cell_line_name="untreated",
+            assay_modality="ms",
+            ms_outcome_status="negative",
+            mhc_restriction=target,
+        )
+        for target in ("HLA-A*02:01", "HLA-A*03:01")
+    ]
+    pq.write_table(
+        pa.Table.from_pylist(negatives), bundle / "other_assays.parquet", row_group_size=1
+    )
     qms = tmp_path / "qms.parquet"
     targets = ["HLA-A*03:01", "HLA-A*02:01"]
     injections = [
@@ -843,6 +858,8 @@ def test_mixed_sample_restrictions_and_unknown_coordinates_1893(tmp_path: Path):
         verbose=False,
     )
     by_key = {r["sample_key"]: r for r in pq.read_table(out / "samples.parquet").to_pylist()}
+    (migrated,) = [row for key, row in by_key.items() if key.startswith("other_ms_neg:")]
+    assert migrated["mhc_allele_set_completeness"] == "partial_subset"
     assert not by_key["ms:serotypes"]["is_monoallelic"]
     assert by_key["ms:direct"]["mhc_allele_set_completeness"] == "partial_subset"
     assert by_key["ms:predicted"]["mhc_allele_set_completeness"] == "complete"

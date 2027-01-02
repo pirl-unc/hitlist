@@ -4080,6 +4080,24 @@ def _record_peptide_species(
         peptides_by_species[sp].add(peptide)
 
 
+def _ms_restriction_override(
+    sample: dict[str, Any], ids: list[int], *, predicted: bool
+) -> list[int] | None:
+    """Keep explicit restrictions without promoting them to host genotype."""
+    inherited = sample["mhc_ids"]
+    if not ids or ids == inherited:
+        return None
+    if (
+        not predicted
+        and inherited
+        and sample["mhc_allele_set_completeness"] == "complete"
+        and any(mid not in inherited for mid in ids)
+    ):
+        sample["mhc_allele_set_completeness"] = "partial_subset"
+        sample["is_monoallelic"] = False
+    return ids
+
+
 def _stream_bundle_mhc_ms(
     *,
     ms_path: Path,
@@ -4360,22 +4378,7 @@ def _stream_bundle_mhc_ms(
                 and untyped_restrictions.setdefault(sid, aset_tok) != aset_tok
             ):
                 sample_row["is_monoallelic"] = False
-            # A reported restriction outside a declared complete set makes the
-            # set incomplete. A prediction alone cannot change a genotype.
-            if (
-                mids
-                and not pred_flags[i]
-                and sample_row["mhc_ids"]
-                and sample_row["mhc_allele_set_completeness"] == "complete"
-                and any(mid not in sample_row["mhc_ids"] for mid in mids)
-            ):
-                sample_row["mhc_allele_set_completeness"] = "partial_subset"
-                sample_row["is_monoallelic"] = False
-            # Inherit samples.mhc_ids (null override) when identical; emit explicit override when differing.
-            if mids == sample_row["mhc_ids"] or not mids:
-                row_mhc_ids.append(None)
-            else:
-                row_mhc_ids.append(mids)
+            row_mhc_ids.append(_ms_restriction_override(sample_row, mids, predicted=pred_flags[i]))
 
             pf_val = _resolve_proforma_cached(pep, mod_val, ptm_cache)
             proformas.append(pf_val)
@@ -4765,7 +4768,9 @@ def _stream_bundle_other_assays(
                 ms_buf["sample_id"].append(sid)
                 ms_buf["peptide"].append(pep)
                 ms_buf["peptide_proforma"].append(pf_val)
-                ms_buf["mhc_ids"].append(None if (mids == srow["mhc_ids"] or not mids) else mids)
+                ms_buf["mhc_ids"].append(
+                    _ms_restriction_override(srow, mids, predicted=bool(pred_flags[i]))
+                )
                 ms_buf["source_record_id"].append(provs[i] or iris[i] or f"other_ms_neg:{rg}:{i}")
                 ms_buf["training_set_overlap"].append(ov_flags[i])
                 ms_buf["is_predicted_restriction"].append(bool(pred_flags[i]))
